@@ -1,0 +1,7 @@
+# Variables de entorno con credenciales — nunca commitear
+docker/.env
+.env
+
+# Node
+node_modules/
+dist/

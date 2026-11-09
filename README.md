@@ -1,93 +1,205 @@
-# frontend
+# Frontend del Gestor de Colas de Consultorios
 
+Aplicación web (React + Vite) para la administración de IPRESS, consultorios y monitores, la
+pantalla del consultorio y el monitor de TV de llamados. En producción la sirve Nginx, que además
+redirige `/api`, `/ws` (WebSockets) y `/admin` al backend.
 
+## Componentes del Gestor de Colas
 
-## Getting started
+El sistema se compone de tres repositorios, cada uno con su propio `docker/docker-compose.yml`:
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+| Orden | Repositorio | Contenedores | Puerto | Depende de |
+| :-: | :-- | :-- | :-: | :-- |
+| 1 | [backend](https://git.minsa.gob.pe/interoperabilidad/prj_gestor_colas/backend) | `gestorcolasbackend`, `gestorcolaspipertts` | 15011 | PostgreSQL, Redis |
+| 2 | **[frontend](https://git.minsa.gob.pe/interoperabilidad/prj_gestor_colas/frontend)** (este) | `gestorcolasfrontend` | 15012 | backend |
+| — | [mcs-servicios-gestor-colas](https://git.minsa.gob.pe/interoperabilidad/prj_gestor_colas/mcs-servicios-gestor-colas) | `mcsserviciosgestorcolas` | 15013 | PostgreSQL SIHCE (independiente) |
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+**El backend debe estar desplegado antes que el frontend.**
 
-## Add your files
+## Rutas de la aplicación
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+Con `APP_BASE_PATH=/gestor-colas`, en `http://<host>:15012`:
+
+| Ruta | Uso |
+| :-- | :-- |
+| `/gestor-colas/ipress` | Administración de IPRESS (inicio; `/` redirige aquí). |
+| `/gestor-colas/ipress/{id}/consultorios` | Consultorios de la IPRESS: sincronización y códigos de activación. |
+| `/gestor-colas/ipress/{id}/monitores` | Monitores de TV: consultorios asignados y códigos de activación. |
+| `/gestor-colas/videos` | Biblioteca de videos de los monitores. |
+| `/gestor-colas/config` | Configuración. |
+| `/gestor-colas/consultorio` | Pantalla de la PC del consultorio (se activa con código). |
+| `/gestor-colas/pantalla` | Monitor de TV de la sala de espera (se activa con código). |
+| `/gestor-colas/admin/` | Admin de Django (proxy al backend). |
+
+## Estructura del repositorio
+
+| Ruta | Contenido |
+| :-- | :-- |
+| `frontend/` | Código fuente React/Vite y `nginx.conf`. |
+| `docker/` | Artefactos de despliegue (ver abajo). |
+| `docs/` | Documentación (EETT, manuales). |
+
+---
+
+# Despliegue del contenedor — gestor-colas-frontend
+
+## ⚠️ Antes de empezar: servidor compartido
+
+En los servidores donde todos los servicios tienen su compose en una carpeta llamada `docker/`,
+docker-compose los agrupa en **un mismo proyecto** (`docker`). Por eso:
+
+- **Nunca** usar `docker-compose up --remove-orphans` ni `docker-compose down`: eliminarían los
+  contenedores de **todos** los demás sistemas del servidor.
+- Para detener o quitar solo este servicio: `docker-compose stop gestorcolasfrontend` /
+  `docker-compose rm -sf gestorcolasfrontend`.
+- No agregar `cpuset` al compose: la CPU debe repartirse dinámicamente (límite con `cpus`).
+
+## Resumen rápido
+
+```bash
+# Requisito: backend desplegado (crea la red red_gestor_colas y los volúmenes gestor_colas_*)
+# Copiar la carpeta docker/ a ~/gestor-colas-frontend/docker
+cd ~/gestor-colas-frontend/docker
+docker-compose pull
+docker-compose up -d
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:15012/gestor-colas/   # 200
+```
+
+## Ambiente de desarrollo (referencia)
+
+| Dato | Valor |
+| :-- | :-- |
+| Servidor | `10.10.3.133` |
+| Carpeta de despliegue | `~/gestor-colas-frontend/docker` |
+| URL de la aplicación | `http://10.10.3.133:15012/gestor-colas/` |
+
+## Ubicación del archivo Docker Compose
+
+El archivo `docker-compose.yml` se encuentra en la siguiente ruta:
 
 ```
-cd existing_repo
-git remote add origin https://git.minsa.gob.pe/interoperabilidad/prj_gestor_colas/frontend.git
-git branch -M main
-git push -uf origin main
+docker/docker-compose.yml
 ```
 
-## Integrate with your tools
+Artefactos en esa misma carpeta:
 
-- [ ] [Set up project integrations](https://git.minsa.gob.pe/interoperabilidad/prj_gestor_colas/frontend/-/settings/integrations)
+| Archivo | Contenido |
+| :-- | :-- |
+| `Dockerfile` | Imagen `gestor-colas-frontend`: compila con `node:24-alpine` y sirve con `nginx:alpine`. El subdirectorio público se fija al construir (`--build-arg APP_BASE_PATH`). |
+| `docker-compose.yml` | Servicio `gestorcolasfrontend`, publica `15012:80`. Usa la red externa `red_gestor_colas` y monta en solo lectura los volúmenes `gestor_colas_static` y `gestor_colas_media` del backend. |
+| `mcs-minsa/properties/gestor-colas-frontend.env` | Configuración que usa el contenedor (`APP_BASE_PATH`). No contiene credenciales. |
 
-## Collaborate with your team
+---
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+## Construcción y publicación de la imagen
 
-## Test and Deploy
+Desde la raíz del repositorio (el contexto de construcción es la carpeta del código fuente):
 
-Use the built-in continuous integration in GitLab.
+```bash
+docker build -f docker/Dockerfile \
+  --build-arg APP_BASE_PATH=/gestor-colas \
+  -t reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0 frontend
+docker push reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0
+```
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+> La imagen queda compilada para el subdirectorio indicado en `APP_BASE_PATH`. Si un ambiente
+> publica la aplicación en otra ruta, se debe construir una imagen con ese valor.
 
-***
+---
 
-# Editing this README
+## Pasos para el despliegue del contenedor
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### 1. Desplegar primero el backend
 
-## Suggestions for a good README
+El frontend depende del contenedor `gestorcolasbackend`, de la red `red_gestor_colas` y de los
+volúmenes `gestor_colas_static` y `gestor_colas_media`. Seguir antes el README del repositorio
+[`backend`](https://git.minsa.gob.pe/interoperabilidad/prj_gestor_colas/backend) (pasos 1 a 7).
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Comprobar: `docker ps --filter name=gestorcolasbackend` debe mostrarlo `Up`.
 
-## Name
-Choose a self-explaining name for your project.
+### 2. Obtener los archivos de despliegue
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+En el servidor solo se necesita la carpeta `docker/`:
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+```bash
+git clone https://git.minsa.gob.pe/interoperabilidad/prj_gestor_colas/frontend.git gestor-colas-frontend
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+O copiar solo la carpeta `docker/` a `~/gestor-colas-frontend/docker` en el servidor.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+### 3. Configurar la versión de la imagen del servicio
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+Editar en el archivo `docker-compose.yml` la línea que contiene la versión de la imagen Docker:
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+- `reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0`
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### 4. Editar los archivos de configuración
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+**Archivo:** `docker/mcs-minsa/properties/gestor-colas-frontend.env`
+```properties
+APP_BASE_PATH  ==> Subdirectorio público (por defecto /gestor-colas). Debe coincidir con el
+                   usado al construir la imagen y con el del backend.
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### 5. Levantar el contenedor del proyecto
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+Ejecutar dentro de la carpeta `docker`:
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+```bash
+docker-compose pull
+docker-compose up -d
+```
 
-## License
-For open source projects, say how it is licensed.
+### 6. Verificar que el contenedor se encuentre activo
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```bash
+docker ps --filter name=gestorcolasfrontend
+```
+
+Verificación funcional:
+
+| Petición | Respuesta esperada |
+| :-- | :-- |
+| `GET http://<host>:15012/gestor-colas/` | `200` (aplicación React) |
+| `GET http://<host>:15012/gestor-colas/admin/` | `302` (proxy hacia el backend) |
+| `GET http://<host>:15012/gestor-colas/static/admin/css/base.css` | `200` (volumen de estáticos) |
+
+---
+
+## Pasos para desplegar una nueva versión del proyecto
+
+1. Construir y publicar la imagen con la nueva versión (ver "Construcción y publicación").
+2. Actualizar la versión de la imagen en `docker-compose.yml` (ver paso 3).
+3. Desplegar dentro de la carpeta `docker`:
+
+```bash
+docker-compose pull
+docker-compose up -d
+```
+
+4. Verificar que el contenedor esté activo (ver paso 6).
+
+---
+
+## Problemas frecuentes
+
+| Síntoma | Causa probable | Solución |
+| :-- | :-- | :-- |
+| `gestorcolasfrontend` se reinicia y el log dice `host not found in upstream "gestorcolasbackend"` | El backend no está levantado o no está en la red `red_gestor_colas` | Levantar primero el backend y luego `docker-compose up -d` aquí. |
+| `network red_gestor_colas declared as external, but could not be found` | No se crearon la red/volúmenes | Ver paso 3 del README del backend. |
+| `502 Bad Gateway` en `/api` | Backend caído o reiniciándose | `docker logs gestorcolasbackend`. |
+| Página en blanco o recursos `404` | `APP_BASE_PATH` distinto al de la imagen | Usar el mismo valor en el `.env` y en `--build-arg`. |
+| Estilos del admin de Django `404` | El backend aún no ejecutó `collectstatic` | Esperar el arranque del backend (`static files copied` en su log). |
+
+---
+
+## Desarrollo local
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+El servidor de Vite redirige `/api`, `/ws`, `/admin`, `/static` y `/media` al backend local en
+`http://127.0.0.1:8000`.

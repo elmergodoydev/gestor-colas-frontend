@@ -1,0 +1,32 @@
+version: '2.3'
+
+# Frontend del gestor de colas (Nginx). Publica la aplicación y redirige
+# /api, /ws y /admin al contenedor gestorcolasbackend por la red compartida.
+# Requiere que el backend esté desplegado antes (ver README.md).
+services:
+  gestorcolasfrontend:
+    image: reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0
+    container_name: gestorcolasfrontend
+    hostname: gestorcolasfrontend
+    ports:
+      - "15012:80"
+    env_file:
+      - ./mcs-minsa/properties/gestor-colas-frontend.env
+    volumes:
+      - gestor_colas_static:/usr/share/nginx/html/static:ro
+      - gestor_colas_media:/var/www/media:ro
+    networks:
+      - red_gestor_colas
+    cpus: 0.5
+    restart: always
+    mem_limit: '512m'
+
+networks:
+  red_gestor_colas:
+    external: true
+
+volumes:
+  gestor_colas_static:
+    external: true
+  gestor_colas_media:
+    external: true
