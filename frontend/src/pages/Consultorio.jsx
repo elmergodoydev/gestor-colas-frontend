@@ -43,6 +43,7 @@ import DoneAllIcon from "@mui/icons-material/DoneAll";
 import CancelOutlinedIcon from "@mui/icons-material/CancelOutlined";
 import PhoneForwardedOutlinedIcon from "@mui/icons-material/PhoneForwardedOutlined";
 import ComputerOutlinedIcon from "@mui/icons-material/ComputerOutlined";
+import SyncIcon from "@mui/icons-material/Sync";
 
 import api from "../services/api";
 
@@ -362,7 +363,7 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
   const [errorAtendidos, setErrorAtendidos] = useState("");
   const [errorCancelados, setErrorCancelados] = useState("");
   const [mensaje, setMensaje] = useState("");
-  const [ultimaActualizacion, setUltimaActualizacion] = useState(null);
+  const [sincronizandoCitas, setSincronizandoCitas] = useState(false);
   const [dialogoCambioAbierto, setDialogoCambioAbierto] = useState(false);
   const [cambiandoConsultorio, setCambiandoConsultorio] = useState(false);
   const [errorCambioConsultorio, setErrorCambioConsultorio] = useState("");
@@ -408,18 +409,14 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
       api.get("turnos/cancelados/"),
     ]);
 
-    let colaCorrecta = false;
-
     if (resultadoCola.status === "fulfilled") {
       const lista = obtenerLista(resultadoCola.value);
 
       setTurnos(lista);
-      colaCorrecta = true;
       setError("");
       
       setSeleccionadoId((actual) => {
-        // La actualización periódica de la cola activa no debe cambiar
-        // la selección cuando se consulta alguno de los historiales.
+        // Mantener la selección cuando se consulta alguno de los historiales.
         if (filtro !== "TODOS") {
           return actual;
         }
@@ -442,7 +439,7 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
         );
       } else {
         setError(
-          "No se pudo actualizar la cola. Se volverá a intentar automáticamente."
+          "No se pudo actualizar la cola. Utiliza el botón «Actualizar citas» para volver a intentarlo."
         );
       }
     }
@@ -462,7 +459,7 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
         );
       } else {
         setErrorAtendidos(
-          "No se pudo actualizar el historial de atendidos. Se volverá a intentar automáticamente."
+          "No se pudo actualizar el historial de atendidos. Intenta actualizar manualmente."
         );
       }
     }
@@ -482,13 +479,9 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
         );
       } else {
         setErrorCancelados(
-          "No se pudo actualizar el historial de cancelados. Se volverá a intentar automáticamente."
+          "No se pudo actualizar el historial de cancelados. Intenta actualizar manualmente."
         );
       }
-    }
-
-    if (colaCorrecta) {
-      setUltimaActualizacion(new Date());
     }
 
     setCargando(false);
@@ -496,25 +489,6 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
 
   useEffect(() => {
     cargarTurnos();
-
-    const intervalo = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        cargarTurnos(true);
-      }
-    }, 3000);
-
-    const alVolver = () => {
-      if (document.visibilityState === "visible") {
-        cargarTurnos(true);
-      }
-    };
-
-    document.addEventListener("visibilitychange", alVolver);
-
-    return () => {
-      window.clearInterval(intervalo);
-      document.removeEventListener("visibilitychange", alVolver);
-    };
   }, [cargarTurnos]);
 
   const cantidadEnEspera = turnos.filter(
@@ -553,6 +527,42 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
     turnosFiltrados.find((turno) => turno.id === seleccionadoId) ||
     turnosFiltrados[0] ||
     null;
+
+  async function sincronizarCitasManualmente() {
+    if (sincronizandoCitas || accionEnCurso) return;
+
+    setSincronizandoCitas(true);
+    setError("");
+    setMensaje("");
+
+    try {
+      const respuesta = await api.post("turnos/sincronizar-citas/");
+      const datos = respuesta.data || {};
+      const resumen = [
+        datos.nuevas !== undefined ? `${datos.nuevas} nuevas` : null,
+        datos.actualizadas !== undefined ? `${datos.actualizadas} actualizadas` : null,
+        datos.turnos_creados !== undefined ? `${datos.turnos_creados} turnos creados` : null,
+        datos.turnos_conservados !== undefined ? `${datos.turnos_conservados} turnos conservados` : null,
+      ].filter(Boolean).join(" · ");
+
+      setMensaje(
+        [datos.mensaje || "Citas actualizadas correctamente.", resumen]
+          .filter(Boolean)
+          .join(" ")
+      );
+
+      await cargarTurnos(true);
+    } catch (err) {
+      setError(
+        mensajeDeError(
+          err,
+          "No se pudieron actualizar las citas desde SIHCE. Inténtalo nuevamente."
+        )
+      );
+    } finally {
+      setSincronizandoCitas(false);
+    }
+  }
 
   async function ejecutarAccion(accion) {
     if (!seleccionado || accionEnCurso) return;
@@ -830,12 +840,12 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
 
       <Container maxWidth="xl" sx={{ pt: 3 }}>
         <Stack spacing={2.5}>
-          {/* Título y actualización */}
+          {/* Título y botón de actualización manual */}
           <Stack
-            direction={{ xs: "column", md: "row" }}
+            direction={{ xs: "column", sm: "row" }}
             spacing={2}
             sx={{
-              alignItems: { xs: "flex-start", md: "center" },
+              alignItems: { xs: "stretch", sm: "center" },
               justifyContent: "space-between",
               width: "100%",
             }}
@@ -852,29 +862,32 @@ function ConsultorioOperativo({ onCambiarConsultorio }) {
               >
                 Pacientes del consultorio
               </Typography>
-
             </Box>
 
-            <Box
+            <Button
+              variant="outlined"
+              color="primary"
+              size="medium"
+              onClick={sincronizarCitasManualmente}
+              disabled={sincronizandoCitas || accionEnCurso}
+              startIcon={
+                sincronizandoCitas ? (
+                  <CircularProgress size={17} color="inherit" />
+                ) : (
+                  <SyncIcon />
+                )
+              }
               sx={{
                 flexShrink: 0,
-                textAlign: { xs: "left", md: "right" },
-                alignSelf: { xs: "stretch", md: "center" },
+                alignSelf: { xs: "flex-start", sm: "center" },
+                borderRadius: 2,
+                textTransform: "none",
+                fontWeight: 700,
+                whiteSpace: "nowrap",
               }}
             >
-              <Typography variant="body2" color="text.secondary">
-                {ultimaActualizacion
-                  ? `Actualizado a las ${ultimaActualizacion.toLocaleTimeString(
-                      "es-PE",
-                      {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        second: "2-digit",
-                      }
-                    )}`
-                  : "Sincronizando..."}
-              </Typography>
-            </Box>
+              {sincronizandoCitas ? "Actualizando citas..." : "Actualizar citas"}
+            </Button>
           </Stack>
 
           {error && (

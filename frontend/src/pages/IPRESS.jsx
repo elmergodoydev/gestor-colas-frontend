@@ -573,9 +573,7 @@ export default function IPRESS() {
             {ipressEliminar?.codigo_renipress})?
             <br />
             <br />
-            Solo se podrá eliminar si no tiene consultorios, citas, turnos
-            ni configuraciones relacionadas. Esta operación no se puede
-            deshacer.
+            Esta IPRESS tiene información asociada. Si continúas, se eliminarán todos los registros relacionados. ¿Deseas continuar?
           </DialogContentText>
         </DialogContent>
 
