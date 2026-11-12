@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../services/api";
-import { generarAudioLlamado } from "../services/speechService";
 import "./Monitor.css";
 
 const RETRASO_RECONEXION_INICIAL = 2000;
@@ -148,95 +147,6 @@ function resolverUrlVideo(url) {
 }
 
 
-/**
- * URL HTTP del MP3 silencioso publicado en frontend/public.
- * Se evita Blob URL para comprobar compatibilidad con navegadores Smart TV.
- */
-function obtenerUrlAudioSilencioso() {
-  const baseFrontend = new URL(import.meta.env.BASE_URL, window.location.origin);
-  return new URL("monitor-silence.mp3", baseFrontend).href;
-}
-
-function esperarAudioListo(audio, tiempoMaximo = 12000) {
-  return new Promise((resolve, reject) => {
-    if (audio.readyState >= 3) {
-      resolve();
-      return;
-    }
-
-    let finalizado = false;
-    let temporizador = null;
-
-    const limpiar = () => {
-      audio.removeEventListener("canplay", alEstarListo);
-      audio.removeEventListener("error", alOcurrirError);
-      if (temporizador !== null) {
-        window.clearTimeout(temporizador);
-      }
-    };
-
-    const alEstarListo = () => {
-      if (finalizado) return;
-      finalizado = true;
-      limpiar();
-      resolve();
-    };
-
-    const alOcurrirError = () => {
-      if (finalizado) return;
-      finalizado = true;
-      limpiar();
-      reject(new Error("El MP3 no pudo cargarse correctamente."));
-    };
-
-    audio.addEventListener("canplay", alEstarListo);
-    audio.addEventListener("error", alOcurrirError);
-
-    temporizador = window.setTimeout(() => {
-      if (finalizado) return;
-      finalizado = true;
-      limpiar();
-      reject(new Error("Tiempo de espera agotado al preparar el audio."));
-    }, tiempoMaximo);
-  });
-}
-
-function esperarFinAudio(audio, cancelarEsperaRef) {
-  return new Promise((resolve, reject) => {
-    let finalizado = false;
-
-    const limpiar = () => {
-      audio.onended = null;
-      audio.onerror = null;
-      if (cancelarEsperaRef.current === cancelar) {
-        cancelarEsperaRef.current = null;
-      }
-    };
-
-    const terminar = (resultado, error = null) => {
-      if (finalizado) return;
-      finalizado = true;
-      limpiar();
-      if (error) reject(error);
-      else resolve(resultado);
-    };
-
-    const cancelar = () => terminar(false);
-    cancelarEsperaRef.current = cancelar;
-    audio.onended = () => terminar(true);
-    audio.onerror = () => terminar(false, new Error("El navegador no pudo reproducir el audio MP3."));
-
-    try {
-      const promesa = audio.play();
-      if (promesa && typeof promesa.catch === "function") {
-        promesa.catch((error) => terminar(false, error));
-      }
-    } catch (error) {
-      terminar(false, error);
-    }
-  });
-}
-
 export default function Monitor() {
   const [monitorToken, setMonitorToken] = useState(() => localStorage.getItem("monitor_token") || "");
   const [codigo, setCodigo] = useState("");
@@ -245,10 +155,7 @@ export default function Monitor() {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
-  const [sonidoActivo, setSonidoActivo] = useState(true);
-  const [audioHabilitado, setAudioHabilitado] = useState(false);
-  const [habilitandoAudio, setHabilitandoAudio] = useState(false);
-  const [diagnosticoAudio, setDiagnosticoAudio] = useState("");
+  const [sonidoActivo, setSonidoActivo] = useState(false);
   const [pantallaCompleta, setPantallaCompleta] = useState(Boolean(document.fullscreenElement));
   const [controlesVisibles, setControlesVisibles] = useState(false);
   const [indiceVideo, setIndiceVideo] = useState(0);
@@ -258,98 +165,23 @@ export default function Monitor() {
   const cursorRef = useRef(null);
   const colaVozRef = useRef([]);
   const reproduciendoRef = useRef(false);
-  const sonidoActivoRef = useRef(true);
+  const sonidoActivoRef = useRef(false);
   const audioHabilitadoRef = useRef(false);
+  const vozNativaRef = useRef(null);
+  const vozSeleccionadaRef = useRef(null);
   const procesandoEventosRef = useRef(false);
   const montadoRef = useRef(false);
   const anunciadosRef = useRef(new Set());
   const temporizadorVozRef = useRef(null);
-  const temporizadorHabilitacionRef = useRef(null);
-  const reproductorAudioRef = useRef(null);
   const reproductorVideoRef = useRef(null);
-  const solicitudVozAbortRef = useRef(null);
-  const cancelarEsperaAudioRef = useRef(null);
-  const urlAudioRef = useRef(null);
-  const urlSilencioRef = useRef(null);
-  const versionVozRef = useRef(0);
 
   const detenerAudio = useCallback(() => {
-    // Invalida cualquier síntesis/reproducción que siga pendiente.
-    versionVozRef.current += 1;
-
-    if (solicitudVozAbortRef.current) {
-      if (typeof solicitudVozAbortRef.current.abort === "function") {
-        solicitudVozAbortRef.current.abort();
-      }
-      solicitudVozAbortRef.current = null;
-    }
-
-    if (cancelarEsperaAudioRef.current) {
-      cancelarEsperaAudioRef.current();
-      cancelarEsperaAudioRef.current = null;
-    }
-
     if (temporizadorVozRef.current) {
       window.clearTimeout(temporizadorVozRef.current);
       temporizadorVozRef.current = null;
     }
-
-    if (temporizadorHabilitacionRef.current) {
-      window.clearTimeout(temporizadorHabilitacionRef.current);
-      temporizadorHabilitacionRef.current = null;
-    }
-
-    const reproductor = reproductorAudioRef.current;
-    if (reproductor) {
-      reproductor.pause();
-      reproductor.onended = null;
-      reproductor.onerror = null;
-      reproductor.onplay = null;
-      reproductor.removeAttribute("src");
-      reproductor.load();
-    }
-
-    if (urlAudioRef.current) {
-      URL.revokeObjectURL(urlAudioRef.current);
-      urlAudioRef.current = null;
-    }
-
-    // La prueba usa un recurso HTTP estático, no un Blob URL.
-    urlSilencioRef.current = null;
-
+    if (vozNativaRef.current) vozNativaRef.current.cancel();
     reproduciendoRef.current = false;
-  }, []);
-
-  // En algunos navegadores de Smart TV, la reproducción de un audio puede
-  // dejar pausado el elemento de video. Se intenta recuperar el video al terminar
-  // cada locución, sin recargar su fuente ni reiniciar su posición.
-  const recuperarVideo = useCallback((motivo = "recuperación") => {
-    const video = reproductorVideoRef.current;
-    if (!video) return;
-
-    // No forzamos el silencio desde JavaScript: los controles nativos
-    // del televisor deben permitir al usuario activar/desactivar el audio.
-
-    if (!video.paused && !video.ended) return;
-
-    console.info(`[Monitor] Reanudando video (${motivo}).`, {
-      paused: video.paused,
-      ended: video.ended,
-      readyState: video.readyState,
-      currentTime: video.currentTime,
-      currentSrc: video.currentSrc,
-    });
-
-    try {
-      const promesa = video.play();
-      if (promesa && typeof promesa.catch === "function") {
-        promesa.catch((error) => {
-          console.warn(`[Monitor] El navegador no permitió reanudar el video (${motivo}):`, error);
-        });
-      }
-    } catch (error) {
-      console.warn(`[Monitor] Error al reanudar el video (${motivo}):`, error);
-    }
   }, []);
 
   useEffect(() => {
@@ -397,10 +229,8 @@ export default function Monitor() {
     localStorage.removeItem("monitor_nombre_equipo");
     setMonitorToken("");
     setDatos(null);
-    audioHabilitadoRef.current = false;
     sonidoActivoRef.current = false;
-    setAudioHabilitado(false);
-    setHabilitandoAudio(false);
+    setSonidoActivo(false);
     setError(mensajeUsuario);
     setCargandoSesion(false);
     cursorRef.current = null;
@@ -431,10 +261,8 @@ export default function Monitor() {
       setCodigo("");
       setDatos(null);
       setMonitorToken(token);
-      setSonidoActivo(true);
-      sonidoActivoRef.current = true;
-      audioHabilitadoRef.current = false;
-      setAudioHabilitado(false);
+      setSonidoActivo(false);
+      sonidoActivoRef.current = false;
       setControlesVisibles(false);
       setMensaje("Monitor activado correctamente.");
     } catch (err) {
@@ -462,329 +290,221 @@ export default function Monitor() {
     }
   }, [limpiarSesionLocal]);
 
-  const procesarVoz = useCallback(async () => {
+  // Detecta voces locales. Chrome/Windows puede tardar varios segundos en
+  // poblar getVoices(); se consulta hasta que estén disponibles, sin llamadas al servidor.
+  useEffect(() => {
+    const sintesis = window.speechSynthesis;
+    const tieneSoporte =
+      typeof window.SpeechSynthesisUtterance !== "undefined" &&
+      sintesis &&
+      typeof sintesis.speak === "function" &&
+      typeof sintesis.getVoices === "function";
+
+    vozNativaRef.current = tieneSoporte ? sintesis : null;
+    if (!tieneSoporte) return undefined;
+
+    let finalizado = false;
+    let intervalo = null;
+    let limite = null;
+
+    const detectarVoz = () => {
+      if (finalizado) return;
+      let voces = [];
+      try {
+        voces = sintesis.getVoices() || [];
+      } catch (error) {
+        console.warn("No se pudieron consultar las voces del navegador:", error);
+      }
+      if (!voces.length) return;
+
+      vozSeleccionadaRef.current =
+        voces.find((voz) => /^es[-_]PE$/i.test(voz.lang || "")) ||
+        voces.find((voz) => /^es[-_]/i.test(voz.lang || "")) ||
+        voces.find((voz) => (voz.lang || "").toLowerCase().startsWith("es")) ||
+        voces.find((voz) => voz.default) || voces[0];
+
+      finalizado = true;
+      // Solo detecta compatibilidad. La reproducción se habilita con un clic
+      // explícito para cumplir las políticas de autoplay del navegador.
+      audioHabilitadoRef.current = true;
+      sonidoActivoRef.current = false;
+      setSonidoActivo(false);
+      if (intervalo !== null) window.clearInterval(intervalo);
+      if (limite !== null) window.clearTimeout(limite);
+      sintesis.removeEventListener?.("voiceschanged", detectarVoz);
+      console.info("[Monitor] Voz nativa disponible:", vozSeleccionadaRef.current?.name, vozSeleccionadaRef.current?.lang);
+    };
+
+    sintesis.addEventListener?.("voiceschanged", detectarVoz);
+    detectarVoz();
+    intervalo = window.setInterval(detectarVoz, 400);
+    limite = window.setTimeout(() => {
+      if (finalizado) return;
+      finalizado = true;
+      if (intervalo !== null) window.clearInterval(intervalo);
+      sintesis.removeEventListener?.("voiceschanged", detectarVoz);
+      audioHabilitadoRef.current = false;
+      console.info("[Monitor] Este navegador no expone voces nativas; se mantiene el monitor visual.");
+    }, 10000);
+
+    return () => {
+      finalizado = true;
+      if (intervalo !== null) window.clearInterval(intervalo);
+      if (limite !== null) window.clearTimeout(limite);
+      sintesis.removeEventListener?.("voiceschanged", detectarVoz);
+    };
+  }, []);
+
+  const procesarVoz = useCallback(() => {
+    const sintesis = vozNativaRef.current;
     if (
       !audioHabilitadoRef.current ||
       !sonidoActivoRef.current ||
+      !sintesis ||
       reproduciendoRef.current ||
       colaVozRef.current.length === 0
-    ) {
-      return;
-    }
+    ) return;
 
     const anuncio = colaVozRef.current.shift();
     if (!anuncio?.nombre || !anuncio?.consultorio) {
-      temporizadorVozRef.current = window.setTimeout(() => {
-        void procesarVoz();
-      }, 0);
+      temporizadorVozRef.current = window.setTimeout(() => procesarVoz(), 0);
       return;
     }
 
     const texto = `${anuncio.nombre}, acercarse a ${anuncio.consultorio}.`;
-    const versionActual = ++versionVozRef.current;
-    let urlGenerada = null;
-    let controlador = null;
     reproduciendoRef.current = true;
 
-    try {
-      // AbortController no está disponible en algunos navegadores antiguos de TV.
-      // La síntesis funciona igualmente; solo se pierde la cancelación HTTP.
-      controlador = typeof AbortController !== "undefined"
-        ? new AbortController()
-        : null;
-      solicitudVozAbortRef.current = controlador;
-
-      // Django genera el MP3 y devuelve una URL HTTP temporal.
-      // El audio se conserva brevemente en Redis, no como archivo en disco.
-      const urlAudio = await generarAudioLlamado(
-        texto,
-        monitorToken,
-        controlador?.signal
-      );
-
-      if (
-        versionActual !== versionVozRef.current ||
-        !audioHabilitadoRef.current ||
-        !sonidoActivoRef.current
-      ) {
-        return;
-      }
-
-      urlGenerada = urlAudio;
-      urlAudioRef.current = urlGenerada;
-
-      const reproductor = reproductorAudioRef.current;
-      if (!reproductor) {
-        throw new Error("El reproductor de audio del monitor no está disponible.");
-      }
-      reproductor.preload = "auto";
-      reproductor.volume = 1;
-      reproductor.src = urlGenerada;
-      reproductor.load();
-
-      // Espera a que el navegador tenga datos suficientes antes de iniciar
-      // la locución. Esto evita que algunos Smart TV corten el comienzo del audio.
-      await esperarAudioListo(reproductor);
-
-      if (
-        versionActual !== versionVozRef.current ||
-        !audioHabilitadoRef.current ||
-        !sonidoActivoRef.current
-      ) {
-        return;
-      }
-
-      // Se reproduce dos veces la misma URL temporal. No se vuelve a sintetizar.
-      for (let repeticion = 0; repeticion < 2; repeticion += 1) {
-        if (
-          versionActual !== versionVozRef.current ||
-          !sonidoActivoRef.current
-        ) {
-          break;
-        }
-
-        if (repeticion > 0) {
-          reproductor.currentTime = 0;
-        }
-
-        const finalizo = await esperarFinAudio(
-          reproductor,
-          cancelarEsperaAudioRef
-        );
-
-        if (!finalizo || versionActual !== versionVozRef.current) {
-          break;
-        }
-
-        if (repeticion === 0) {
-          await new Promise((resolve) => window.setTimeout(resolve, 850));
-        }
-      }
-    } catch (err) {
-      if (
-        versionActual === versionVozRef.current &&
-        err?.name !== "AbortError" &&
-        err?.code !== "ERR_CANCELED"
-      ) {
-        console.error("No se pudo generar o reproducir la locución:", err);
-        setError(
-          err?.message ||
-            "No se pudo generar el audio del llamado. Verifica el servicio de voz del servidor."
-        );
-      }
-    } finally {
-      // Una reproducción cancelada no debe limpiar los recursos de otra nueva.
-      if (versionActual === versionVozRef.current) {
-        const reproductor = reproductorAudioRef.current;
-        if (reproductor) {
-          reproductor.pause();
-          reproductor.onended = null;
-          reproductor.onerror = null;
-          reproductor.removeAttribute("src");
-          reproductor.load();
-        }
-
-        if (urlGenerada) {
-          // Las URLs HTTP pertenecen al servidor y vencen por TTL en Redis.
-          // Solo revocamos URLs Blob si en el futuro se vuelve a utilizar ese mecanismo.
-          if (urlGenerada.startsWith("blob:")) {
-            URL.revokeObjectURL(urlGenerada);
-          }
-          if (urlAudioRef.current === urlGenerada) {
-            urlAudioRef.current = null;
-          }
-        }
-
-        if (solicitudVozAbortRef.current === controlador) {
-          solicitudVozAbortRef.current = null;
-        }
-
-        cancelarEsperaAudioRef.current = null;
+    const reproducir = (repeticion = 0) => {
+      if (!audioHabilitadoRef.current || !sonidoActivoRef.current) {
         reproduciendoRef.current = false;
+        return;
+      }
 
-        // La recuperación se realiza al finalizar la locución completa.
-        // No se llama load(): así se conserva la fuente y el punto del video.
-        recuperarVideo("fin de locución");
+      const locucion = new SpeechSynthesisUtterance(texto);
+      locucion.lang = vozSeleccionadaRef.current?.lang || "es-PE";
+      locucion.rate = 0.95;
+      locucion.pitch = 1;
+      locucion.volume = 1;
+      if (vozSeleccionadaRef.current) locucion.voice = vozSeleccionadaRef.current;
 
-        if (
-          audioHabilitadoRef.current &&
-          sonidoActivoRef.current &&
-          colaVozRef.current.length > 0
-        ) {
-          temporizadorVozRef.current = window.setTimeout(() => {
-            void procesarVoz();
-          }, 250);
+      locucion.onend = () => {
+        if (repeticion === 0 && sonidoActivoRef.current) {
+          temporizadorVozRef.current = window.setTimeout(() => reproducir(1), 650);
+          return;
         }
-      }
-    }
-  }, [monitorToken, recuperarVideo]);
-
-  // Se ejecuta directamente desde el clic. El elemento <audio> persistente
-  // reproduce el MP3 de prueba y luego se reutiliza para las locuciones de Piper.
-  const habilitarAudio = useCallback(() => {
-    if (audioHabilitadoRef.current || habilitandoAudio) return;
-
-    setError("");
-    setDiagnosticoAudio("");
-    setHabilitandoAudio(true);
-
-    // El elemento <audio> está montado permanentemente en el DOM.
-    // Reutilizar el mismo elemento es importante en navegadores de Smart TV:
-    // la reproducción inicial ocurre directamente dentro del clic del usuario
-    // y ese mismo reproductor se reutiliza luego para las locuciones de Piper.
-    const reproductor = reproductorAudioRef.current;
-    if (!reproductor) {
-      setHabilitandoAudio(false);
-      setError("No se encontró el reproductor de audio del monitor. Recarga la pantalla e inténtalo nuevamente.");
-      return;
-    }
-
-    reproductor.pause();
-    reproductor.removeAttribute("src");
-
-    // Recurso MP3 estático servido por HTTP desde frontend/public.
-    const urlSilenciosa = obtenerUrlAudioSilencioso();
-    urlSilencioRef.current = urlSilenciosa;
-
-    let finalizada = false;
-
-    const limpiarPrueba = (conservarFuente = true) => {
-      if (temporizadorHabilitacionRef.current) {
-        window.clearTimeout(temporizadorHabilitacionRef.current);
-        temporizadorHabilitacionRef.current = null;
-      }
-      reproductor.onended = null;
-      reproductor.onerror = null;
-      reproductor.pause();
-
-      // Conservamos el elemento y su fuente después de la prueba. No se crea
-      // otro Audio: el mismo reproductor recibirá después la URL HTTP de Piper.
-      try {
-        reproductor.currentTime = 0;
-      } catch {
-        // Algunos navegadores antiguos no permiten cambiar currentTime aún.
-      }
-
-      if (!conservarFuente) {
-        reproductor.removeAttribute("src");
-        reproductor.load();
-      }
-      if (urlSilencioRef.current === urlSilenciosa) {
-        urlSilencioRef.current = null;
-      }
-    };
-
-    const finalizarHabilitacion = () => {
-      if (finalizada) return;
-      finalizada = true;
-      limpiarPrueba(true);
-
-      audioHabilitadoRef.current = true;
-      sonidoActivoRef.current = true;
-      setAudioHabilitado(true);
-      setSonidoActivo(true);
-      setHabilitandoAudio(false);
-      setDiagnosticoAudio("");
-
-      // Se intenta iniciar el video después de habilitar el audio de los llamados.
-      // El volumen queda bajo control de los controles nativos del reproductor.
-      recuperarVideo("habilitación inicial del audio");
-
-      void procesarVoz();
-    };
-
-    const fallarHabilitacion = (error, origen = "reproducción de prueba") => {
-      if (finalizada) return;
-      finalizada = true;
-      const errorMedia = reproductor.error;
-      const codigosMedia = {
-        1: "reproducción abortada",
-        2: "error de red",
-        3: "error al decodificar el MP3",
-        4: "formato o fuente no compatible",
+        reproduciendoRef.current = false;
+        if (colaVozRef.current.length > 0) {
+          temporizadorVozRef.current = window.setTimeout(() => procesarVoz(), 200);
+        }
       };
-      const soporteMp3 = reproductor.canPlayType
-        ? (reproductor.canPlayType('audio/mpeg; codecs="mp3"') || reproductor.canPlayType("audio/mpeg") || "no reconocido")
-        : "canPlayType no disponible";
-      const detalleMedia = errorMedia
-        ? `${errorMedia.code}: ${codigosMedia[errorMedia.code] || "error multimedia desconocido"}`
-        : "sin MediaError del navegador";
-      const detalleError = `${error?.name || "Error"}: ${error?.message || String(error || "sin detalle")}`;
-      const diagnostico = [
-        `Origen: ${origen}`,
-        `Detalle: ${detalleError}`,
-        `Soporte MP3: ${soporteMp3}`,
-        `Media: ${detalleMedia}`,
-        `readyState: ${reproductor.readyState}`,
-        `networkState: ${reproductor.networkState}`,
-        `Fuente de prueba: ${urlSilenciosa}`,
-        `User-Agent: ${navigator.userAgent || "no disponible"}`,
-      ].join(" · ");
 
-      limpiarPrueba(false);
-      setHabilitandoAudio(false);
-      setDiagnosticoAudio(diagnostico);
-      setError("El navegador del televisor no confirmó la reproducción MP3 de prueba. Revisa el diagnóstico mostrado en esta ventana.");
-      console.error("Diagnóstico de habilitación de audio del monitor:", {
-        origen,
-        error,
-        soporteMp3,
-        mediaError: errorMedia,
-        readyState: reproductor.readyState,
-        networkState: reproductor.networkState,
-        urlSilenciosa,
-        userAgent: navigator.userAgent,
-      });
-    };
+      locucion.onerror = (evento) => {
+        console.info("[Monitor] No se pudo reproducir la voz nativa:", evento.error);
+        sonidoActivoRef.current = false;
+        setSonidoActivo(false);
+        colaVozRef.current = [];
+        reproduciendoRef.current = false;
+        sintesis.cancel();
+      };
 
-    reproductor.onended = finalizarHabilitacion;
-    reproductor.onerror = () => {
-      fallarHabilitacion(
-        new Error("El elemento Audio rechazó el MP3 silencioso."),
-        "evento error del elemento Audio"
-      );
-    };
-    reproductor.src = urlSilenciosa;
-
-    // No llamamos load() antes de play(): en algunos Smart TV, load() puede
-    // interrumpir el gesto de usuario que autoriza la reproducción.
-    // play() se invoca sincrónicamente dentro del manejador del botón.
-    temporizadorHabilitacionRef.current = window.setTimeout(() => {
-      fallarHabilitacion(
-        new Error("El navegador no terminó la reproducción del MP3 silencioso en 8 segundos."),
-        "tiempo de espera agotado"
-      );
-    }, 8000);
-
-    try {
-      const promesa = reproductor.play();
-      if (promesa && typeof promesa.catch === "function") {
-        promesa.catch((error) => {
-          fallarHabilitacion(error, "rechazo de HTMLAudioElement.play()");
-        });
+      try {
+        sintesis.speak(locucion);
+      } catch (error) {
+        console.warn("No se pudo iniciar la voz nativa del navegador:", error);
+        sonidoActivoRef.current = false;
+        setSonidoActivo(false);
+        colaVozRef.current = [];
+        reproduciendoRef.current = false;
       }
-    } catch (error) {
-      fallarHabilitacion(error, "excepción al llamar HTMLAudioElement.play()");
-    }
-  }, [habilitandoAudio, procesarVoz, recuperarVideo]);
+    };
 
+    sintesis.cancel();
+    reproducir();
+  }, []);
+
+  // El navegador no permite garantizar audio automático al abrir la página.
+  // El primer clic del operador autoriza la síntesis desde una interacción real.
   function alternarSonido() {
-    if (!audioHabilitadoRef.current) {
-      habilitarAudio();
+    const sintesis = vozNativaRef.current;
+
+    // El control siempre está disponible. En navegadores sin SpeechSynthesis
+    // o sin voces instaladas, el intento simplemente no activa la locución.
+    if (!sintesis || typeof window.SpeechSynthesisUtterance === "undefined") {
+      sonidoActivoRef.current = false;
+      setSonidoActivo(false);
       return;
     }
 
-    const nuevoEstado = !sonidoActivoRef.current;
-    sonidoActivoRef.current = nuevoEstado;
-    setSonidoActivo(nuevoEstado);
+    // Vuelve a consultar las voces al hacer clic: algunos navegadores tardan
+    // en cargarlas y pueden exponerlas después de la detección inicial.
+    if (!vozSeleccionadaRef.current) {
+      let voces = [];
+      try {
+        voces = sintesis.getVoices() || [];
+      } catch {
+        voces = [];
+      }
+      vozSeleccionadaRef.current =
+        voces.find((voz) => /^es[-_]PE$/i.test(voz.lang || "")) ||
+        voces.find((voz) => /^es[-_]/i.test(voz.lang || "")) ||
+        voces.find((voz) => (voz.lang || "").toLowerCase().startsWith("es")) ||
+        voces.find((voz) => voz.default) ||
+        voces[0] ||
+        null;
+    }
 
-    if (nuevoEstado) {
-      procesarVoz();
-    } else {
+    if (!vozSeleccionadaRef.current) {
+      audioHabilitadoRef.current = false;
+      sonidoActivoRef.current = false;
+      setSonidoActivo(false);
+      console.info("[Monitor] Este navegador no tiene voces nativas disponibles.");
+      return;
+    }
+
+    audioHabilitadoRef.current = true;
+
+    if (sonidoActivoRef.current) {
+      sonidoActivoRef.current = false;
+      setSonidoActivo(false);
       colaVozRef.current = [];
       detenerAudio();
-      // Se conserva el permiso obtenido con el clic inicial.
-      audioHabilitadoRef.current = true;
+      return;
+    }
+
+    sintesis.cancel();
+    reproduciendoRef.current = true;
+    const prueba = new SpeechSynthesisUtterance("Llamados por voz activados.");
+    prueba.lang = vozSeleccionadaRef.current?.lang || "es-PE";
+    prueba.rate = 0.95;
+    prueba.pitch = 1;
+    prueba.volume = 1;
+    if (vozSeleccionadaRef.current) prueba.voice = vozSeleccionadaRef.current;
+
+    prueba.onstart = () => {
+      sonidoActivoRef.current = true;
+      setSonidoActivo(true);
+    };
+    prueba.onend = () => {
+      reproduciendoRef.current = false;
+      if (sonidoActivoRef.current) procesarVoz();
+    };
+    prueba.onerror = (evento) => {
+      reproduciendoRef.current = false;
+      sonidoActivoRef.current = false;
+      setSonidoActivo(false);
+      sintesis.cancel();
+      // not-allowed es una restricción normal de autoplay: no mostrar alertas
+      // ni reintentar automáticamente. El operador puede volver a pulsar.
+      console.info("[Monitor] La voz requiere habilitación manual:", evento.error);
+    };
+
+    try {
+      sintesis.speak(prueba);
+    } catch (error) {
+      reproduciendoRef.current = false;
+      sonidoActivoRef.current = false;
+      setSonidoActivo(false);
+      console.info("[Monitor] No se pudo habilitar la voz:", error);
     }
   }
 
@@ -1025,7 +745,6 @@ export default function Monitor() {
 
       colaVozRef.current = [];
       detenerAudio();
-      reproductorAudioRef.current = null;
     };
   }, [monitorToken, obtenerDatos, obtenerEventos, limpiarSesionLocal, detenerAudio]);
 
@@ -1093,13 +812,6 @@ export default function Monitor() {
 
   return (
     <main className="monitor">
-      {/* Reproductor único y persistente para navegadores Smart TV. */}
-      <audio
-        ref={reproductorAudioRef}
-        preload="auto"
-        style={{ display: "none" }}
-        aria-hidden="true"
-      />
       <header className="monitor-header">
         <div className="monitor-brand">
           <div className="monitor-logo"><img src={`${import.meta.env.BASE_URL}minsa-logo.png`} alt="Logo del MINSA" /></div>
@@ -1134,7 +846,7 @@ export default function Monitor() {
                 </button>
                 <button className={`monitor-tool-button monitor-tool-sound ${sonidoActivo ? "is-active" : "is-muted"}`} type="button" onClick={alternarSonido} aria-pressed={sonidoActivo}>
                   <IconoAltavoz />
-                  <span>Llamado por voz: {sonidoActivo ? "activado" : "desactivado"}</span>
+                  <span>{sonidoActivo ? "Llamado por voz: activado" : "Activar llamados por voz"}</span>
                 </button>
                 <button className="monitor-tool-button" type="button" onClick={cambiarMonitor}>
                   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8m-4-4v4M8 10h8" /></svg>
@@ -1145,88 +857,6 @@ export default function Monitor() {
           </div>
         </div>
       </header>
-
-      {!audioHabilitado && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="monitor-audio-title"
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 10000,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "24px",
-            background: "rgba(10, 25, 45, 0.42)",
-          }}
-        >
-          <section
-            style={{
-              width: "min(460px, 100%)",
-              padding: "32px",
-              borderRadius: "18px",
-              background: "#ffffff",
-              color: "#18324b",
-              boxShadow: "0 20px 60px rgba(0,0,0,0.25)",
-              textAlign: "center",
-            }}
-          >
-            <div style={{ color: "#1479b8", marginBottom: "12px" }}>
-              <IconoAltavoz />
-            </div>
-            <h2 id="monitor-audio-title" style={{ margin: "0 0 12px", fontSize: "24px" }}>
-              Activar llamados por voz
-            </h2>
-            <p style={{ margin: "0 0 24px", color: "#5b6b7b", lineHeight: 1.5 }}>
-              Para escuchar los nombres de los pacientes, habilita el audio de este monitor. Solo necesitas hacerlo una vez al abrir esta pantalla.
-            </p>
-            {(error || diagnosticoAudio) && (
-              <div
-                role="alert"
-                style={{
-                  margin: "0 0 16px",
-                  padding: "12px",
-                  borderRadius: "8px",
-                  background: "#fff0f0",
-                  border: "1px solid #e6a0a0",
-                  color: "#9b1c1c",
-                  fontSize: "13px",
-                  lineHeight: 1.45,
-                  textAlign: "left",
-                  overflowWrap: "anywhere",
-                }}
-              >
-                <strong>{error || "No se pudo habilitar la reproducción de audio."}</strong>
-                {diagnosticoAudio && (
-                  <p style={{ margin: "8px 0 0", fontSize: "12px" }}>
-                    {diagnosticoAudio}
-                  </p>
-                )}
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={habilitarAudio}
-              disabled={habilitandoAudio}
-              style={{
-                width: "100%",
-                minHeight: "48px",
-                border: 0,
-                borderRadius: "10px",
-                background: "#0879bd",
-                color: "#ffffff",
-                fontSize: "16px",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              {habilitandoAudio ? "Habilitando audio…" : "Habilitar audio"}
-            </button>
-          </section>
-        </div>
-      )}
 
       {error && <div className="monitor-error" role="status">{error}</div>}
 
