@@ -620,16 +620,15 @@ export default function Monitor() {
       }
 
       try {
-        // Usa la misma base pública de Vite que React Router y Axios.
-        // Ejemplo: /gestor-colas/ws/monitor/ o /ws/monitor/ en la raíz.
-        const baseFrontend = new URL(
-          import.meta.env.BASE_URL,
+
+        const urlWebSocket = new URL(
+          "/ws/monitor/",
           window.location.origin
         );
-        const urlWebSocket = new URL("ws/monitor/", baseFrontend);
 
         urlWebSocket.protocol =
           window.location.protocol === "https:" ? "wss:" : "ws:";
+
         urlWebSocket.searchParams.set("token", monitorToken);
 
         const nuevaConexion = new WebSocket(urlWebSocket.toString());
