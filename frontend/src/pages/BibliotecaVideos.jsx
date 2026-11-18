@@ -18,7 +18,7 @@ import {
 import RefreshIcon from "@mui/icons-material/Refresh";
 import api from "../services/api";
 
-const MAX_BYTES = 500 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024;
 const FORMATOS = ".mp4,.webm,video/mp4,video/webm";
 
 function mensajeError(error, porDefecto) {
@@ -133,7 +133,7 @@ export default function BibliotecaVideos() {
       return;
     }
     if (elegido.size <= 0 || elegido.size > MAX_BYTES) {
-      setError("El archivo debe tener contenido y no superar 500 MB.");
+      setError("El archivo debe tener contenido y no superar 50 MB.");
       event.target.value = "";
       return;
     }
@@ -214,7 +214,7 @@ export default function BibliotecaVideos() {
               <Box sx={{ width: 48, height: 48, flexShrink: 0, borderRadius: 2, bgcolor: "#eaf3ff", color: "#155db3", display: "grid", placeItems: "center", fontSize: 28, fontWeight: 800 }}>↑</Box>
               <Box sx={{ minWidth: 0, flex: 1 }}>
                 <Typography fontWeight={800}>Cargar video institucional</Typography>
-                <Typography variant="body2" color="text.secondary">Formatos MP4 y WebM · máximo 500 MB por archivo.</Typography>
+                <Typography variant="body2" color="text.secondary">Formatos MP4 y WebM · máximo 50 MB por archivo.</Typography>
                 {archivo && <Typography variant="caption" color="primary.main" sx={{ display: "block", mt: 0.5, overflowWrap: "anywhere" }}>{archivo.name} · {formatoBytes(archivo.size)}</Typography>}
               </Box>
               <TextField size="small" label="Título (opcional)" value={titulo} onChange={(event) => setTitulo(event.target.value)} slotProps={{ htmlInput: { maxLength: 180 } }} sx={{ width: { xs: "100%", md: 230 } }} />

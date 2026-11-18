@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: `${import.meta.env.BASE_URL}api/`,
+  baseURL: `/backend/api/`,
   headers: {
     "Content-Type": "application/json",
   },

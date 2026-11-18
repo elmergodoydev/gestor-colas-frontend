@@ -1,7 +1,7 @@
 # Imagen del frontend React (Vite) servido por Nginx, que además actúa como
 # proxy hacia el backend (gestorcolasbackend:8000) para /api, /ws y /admin.
 # Se construye con la carpeta del código fuente como contexto:
-#   docker build -f docker/Dockerfile --build-arg APP_BASE_PATH=/gestor-colas \
+#   docker build -f docker/Dockerfile --build-arg APP_BASE_PATH=/front \
 #     -t reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0 frontend
 FROM node:24-alpine AS build
 
@@ -12,8 +12,8 @@ RUN npm ci
 
 COPY . .
 
-# Subdirectorio público con el que se compila la aplicación (p. ej. /gestor-colas).
-ARG APP_BASE_PATH=/gestor-colas
+# Subdirectorio público con el que se compila la aplicación 
+ARG APP_BASE_PATH=/front
 ENV APP_BASE_PATH=${APP_BASE_PATH}
 
 RUN npm run build
