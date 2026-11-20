@@ -13,6 +13,7 @@ import MonitoresAdmin from "./pages/MonitoresAdmin";
 import Configuracion from "./pages/Configuracion";
 import Consultorio from "./pages/Consultorio";
 import Monitor from "./pages/Monitor";
+import MinsaSessionGuard from "./components/MinsaSessionGuard";
 
 
 export default function App() {
@@ -24,7 +25,7 @@ export default function App() {
           element={<Navigate to="/ipress" replace />}
         />
 
-        <Route element={<AdminLayout />}>
+        <Route element={<MinsaSessionGuard><AdminLayout /></MinsaSessionGuard>}>
           <Route
             path="/ipress"
             element={<IPRESS />}
@@ -43,12 +44,7 @@ export default function App() {
           <Route path="/ipress/:id/monitores" element={<MonitoresAdmin />} />
           
         </Route>
-
-        {/* Se conserva temporalmente la configuración anterior. */}
-        <Route
-          path="/config"
-          element={<Configuracion />}
-        />
+        
 
         {/* La activación se integrará en cada pantalla operativa. */}
         <Route
