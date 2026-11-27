@@ -10,6 +10,10 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   MenuItem,
   Paper,
   Stack,
@@ -30,6 +34,7 @@ import KeyOutlinedIcon from "@mui/icons-material/KeyOutlined";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ComputerOutlinedIcon from "@mui/icons-material/ComputerOutlined";
 import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
+import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
 
 import api from "../services/api";
 
@@ -106,6 +111,7 @@ export default function ConsultoriosAdmin() {
   const [sincronizando, setSincronizando] = useState(false);
   const [generando, setGenerando] = useState(false);
   const [cargandoEquipos, setCargandoEquipos] = useState(false);
+  const [equipoDesactivando, setEquipoDesactivando] = useState(null);
 
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
@@ -124,8 +130,20 @@ export default function ConsultoriosAdmin() {
     setError("");
 
     try {
-      const respuestaIPRESS = await api.get("ipress/");
-      const listaIPRESS = obtenerLista(respuestaIPRESS.data);
+      const respuestaIPRESS = await fetch("/backend/auth/ipress/", {
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      const datosIPRESS = await respuestaIPRESS.json();
+
+      if (!respuestaIPRESS.ok) {
+        throw new Error(
+          datosIPRESS?.mensaje || "No se pudo consultar la IPRESS autorizada."
+        );
+      }
+
+      const listaIPRESS = obtenerLista(datosIPRESS.establecimientos);
 
       const ipressSeleccionada = listaIPRESS.find(
         (item) => String(item.id) === String(id)
@@ -290,18 +308,96 @@ export default function ConsultoriosAdmin() {
     }
   }
 
-  async function copiarCodigo() {
-    if (!codigoGenerado?.codigo) {
+  async function desactivarEquipo(equipo) {
+    const nombreConsultorio =
+      equipo.consultorio?.nombre ?? "este consultorio";
+
+    const confirmado = window.confirm(
+      `¿Deseas cerrar ${nombreConsultorio}? La computadora dejará de estar activada para este consultorio.`
+    );
+
+    if (!confirmado) {
       return;
     }
 
+    setEquipoDesactivando(equipo.id);
+    setError("");
+    setMensaje("");
+
     try {
-      await navigator.clipboard.writeText(codigoGenerado.codigo);
+      await api.post(
+        `ipress/${id}/equipos-activados/${equipo.id}/desactivar/`
+      );
+
+      // Retirar la fila de inmediato, sin recargar toda la página.
+      setEquipos((equiposActuales) =>
+        equiposActuales.filter(
+          (equipoActual) => equipoActual.id !== equipo.id
+        )
+      );
+      setMensaje(`${nombreConsultorio} se cerró correctamente.`);
+    } catch (err) {
+      setError(
+        obtenerMensajeError(
+          err,
+          "No se pudo cerrar el consultorio. Inténtalo nuevamente."
+        )
+      );
+    } finally {
+      setEquipoDesactivando(null);
+    }
+  }
+
+  async function copiarCodigo() {
+    const codigo = codigoGenerado?.codigo;
+
+    if (!codigo) {
+      return;
+    }
+
+    // Clipboard API requiere un contexto seguro (HTTPS o localhost).
+    // Si el servidor no cumple esa condición o el navegador deniega el permiso,
+    // se utiliza el método compatible de selección y copia.
+    try {
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(codigo);
+        setMensajeCodigo("Código copiado al portapapeles.");
+        return;
+      }
+    } catch {
+      // Continúa con el método alternativo.
+    }
+
+    let campoTemporal;
+
+    try {
+      campoTemporal = document.createElement("textarea");
+      campoTemporal.value = codigo;
+      campoTemporal.setAttribute("readonly", "");
+      campoTemporal.style.position = "fixed";
+      campoTemporal.style.left = "-9999px";
+      campoTemporal.style.top = "0";
+      campoTemporal.style.opacity = "0";
+      document.body.appendChild(campoTemporal);
+      campoTemporal.focus();
+      campoTemporal.select();
+      campoTemporal.setSelectionRange(0, campoTemporal.value.length);
+
+      const copiado = document.execCommand("copy");
+
+      if (!copiado) {
+        throw new Error("El navegador no permitió copiar el código.");
+      }
+
       setMensajeCodigo("Código copiado al portapapeles.");
     } catch {
       setMensajeCodigo(
         "No se pudo copiar automáticamente. Selecciona el código y cópialo."
       );
+    } finally {
+      if (campoTemporal?.parentNode) {
+        campoTemporal.parentNode.removeChild(campoTemporal);
+      }
     }
   }
 
@@ -493,17 +589,9 @@ export default function ConsultoriosAdmin() {
               <Stack spacing={2.5}>
                 <Box>
                   <Typography variant="h6" fontWeight={700}>
-                    Activar un puesto de atención
+                    Activar Consultorio
                   </Typography>
 
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{ mt: 0.5 }}
-                  >
-                    Genera un código y colócalo en la computadora del
-                    consultorio que deseas activar.
-                  </Typography>
                 </Box>
 
                 <TextField
@@ -562,14 +650,6 @@ export default function ConsultoriosAdmin() {
                     <Typography
                       variant="body2"
                       color="text.secondary"
-                      sx={{ mt: 0.5 }}
-                    >
-                      Código: {consultorioSeleccionado.codigo}
-                    </Typography>
-
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
                     >
                       Ambiente:{" "}
                       {consultorioSeleccionado.nombre_ambiente ||
@@ -612,58 +692,106 @@ export default function ConsultoriosAdmin() {
                     : "Generar código de activación"}
                 </Button>
 
-                {codigoGenerado && (
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      p: { xs: 2, md: 3 },
+                <Dialog
+                  open={Boolean(codigoGenerado)}
+                  onClose={() => {
+                    setCodigoGenerado(null);
+                    setMensajeCodigo("");
+                  }}
+                  fullWidth
+                  maxWidth="xs"
+                  PaperProps={{
+                    sx: {
                       borderRadius: 3,
-                      borderColor: "#bfdbfe",
-                      bgcolor: "#f8fbff",
+                      boxShadow: "0 20px 60px rgba(15, 23, 42, 0.18)",
+                    },
+                  }}
+                >
+                  <DialogTitle
+                    sx={{
+                      px: 3,
+                      pt: 3,
+                      pb: 1,
+                      color: "#0f172a",
+                      fontSize: 18,
+                      fontWeight: 700,
                     }}
                   >
-                    <Stack spacing={2} alignItems="flex-start">
-                      <Box>
-                        <Typography
-                          variant="h3"
-                          fontWeight={800}
-                          sx={{
-                            mt: 1,
-                            color: "#0f172a",
-                            letterSpacing: { xs: 2, sm: 5 },
-                            overflowWrap: "anywhere",
-                            fontSize: { xs: 32, sm: 40 },
-                          }}
-                        >
-                          {codigoGenerado.codigo}
-                        </Typography>
-                      </Box>
+                    Código de activación
+                  </DialogTitle>
 
-                      <Typography variant="body2">
-                        {codigoGenerado.consultorio?.nombre}
+                  <DialogContent sx={{ px: 3, pt: "12px !important", pb: 2 }}>
+                    <Typography
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{ mb: 2.5, lineHeight: 1.6 }}
+                    >
+                      Ingresa este código en la computadora del consultorio.
+                    </Typography>
+
+                    <Box
+                      sx={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        minHeight: 76,
+                        px: 2,
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 2,
+                        bgcolor: "#f8fafc",
+                      }}
+                    >
+                      <Typography
+                        variant="h4"
+                        fontWeight={800}
+                        sx={{
+                          color: "#0f172a",
+                          letterSpacing: { xs: 3, sm: 5 },
+                          textAlign: "center",
+                          overflowWrap: "anywhere",
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
+                        {codigoGenerado?.codigo}
                       </Typography>
+                    </Box>
 
-                      {mensajeCodigo && (
-                        <Alert
-                          severity={
-                            mensajeCodigo.startsWith("Código copiado")
-                              ? "success"
-                              : "info"
-                          }
-                          sx={{ width: "100%" }}
-                        >
-                          {mensajeCodigo}
-                        </Alert>
-                      )}
+                    {mensajeCodigo && (
+                      <Typography
+                        variant="caption"
+                        color={mensajeCodigo.startsWith("Código copiado") ? "success.main" : "error.main"}
+                        sx={{ display: "block", mt: 1.5 }}
+                      >
+                        {mensajeCodigo}
+                      </Typography>
+                    )}
+                  </DialogContent>
 
-                      <Alert severity="info" sx={{ width: "100%" }}>
-                        Ingresa este código en la computadora del
-                        consultorio. El código vence a los 30 minutos y solo puede
-                        utilizarse una vez.
-                      </Alert>
-                    </Stack>
-                  </Paper>
-                )}
+                  <DialogActions sx={{ px: 3, pb: 3, pt: 1, gap: 1 }}>
+                    <Button
+                      onClick={() => {
+                        setCodigoGenerado(null);
+                        setMensajeCodigo("");
+                      }}
+                      color="inherit"
+                      sx={{ textTransform: "none", borderRadius: 2 }}
+                    >
+                      Cerrar
+                    </Button>
+                    <Button
+                      onClick={copiarCodigo}
+                      variant="contained"
+                      startIcon={<ContentCopyIcon />}
+                      sx={{
+                        textTransform: "none",
+                        borderRadius: 2,
+                        boxShadow: "none",
+                      }}
+                    >
+                      Copiar código
+                    </Button>
+                  </DialogActions>
+                </Dialog>
               </Stack>
             </CardContent>
           </Card>
@@ -753,15 +881,15 @@ export default function ConsultoriosAdmin() {
                       </TableCell>
 
                       <TableCell sx={{ fontWeight: 700 }}>
-                        Código
-                      </TableCell>
-
-                      <TableCell sx={{ fontWeight: 700 }}>
                         Fecha de activación
                       </TableCell>
 
                       <TableCell sx={{ fontWeight: 700 }}>
                         Estado
+                      </TableCell>
+
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>
+                        Acciones
                       </TableCell>
                     </TableRow>
                   </TableHead>
@@ -783,10 +911,6 @@ export default function ConsultoriosAdmin() {
                         </TableCell>
 
                         <TableCell>
-                          {equipo.consultorio?.codigo ?? "—"}
-                        </TableCell>
-
-                        <TableCell>
                           {formatoFecha(equipo.activado_en)}
                         </TableCell>
 
@@ -796,6 +920,32 @@ export default function ConsultoriosAdmin() {
                             color="success"
                             label="Activado"
                           />
+                        </TableCell>
+
+                        <TableCell align="right">
+                          <Button
+                            size="small"
+                            color="error"
+                            variant="outlined"
+                            startIcon={
+                              equipoDesactivando === equipo.id ? (
+                                <CircularProgress size={16} color="inherit" />
+                              ) : (
+                                <PowerSettingsNewIcon />
+                              )
+                            }
+                            onClick={() => desactivarEquipo(equipo)}
+                            disabled={equipoDesactivando !== null}
+                            sx={{
+                              borderRadius: 2,
+                              textTransform: "none",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {equipoDesactivando === equipo.id
+                              ? "Cerrando..."
+                              : "Cerrar consultorio"}
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

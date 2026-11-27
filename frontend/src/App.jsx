@@ -10,7 +10,6 @@ import IPRESS from "./pages/IPRESS";
 import BibliotecaVideos from "./pages/BibliotecaVideos";
 import ConsultoriosAdmin from "./pages/ConsultoriosAdmin";
 import MonitoresAdmin from "./pages/MonitoresAdmin";
-import Configuracion from "./pages/Configuracion";
 import Consultorio from "./pages/Consultorio";
 import Monitor from "./pages/Monitor";
 import MinsaSessionGuard from "./components/MinsaSessionGuard";
@@ -32,16 +31,12 @@ export default function App() {
           />
 
           <Route
-            path="/videos"
-            element={<BibliotecaVideos />}
-          />
-
-          <Route
             path="/ipress/:id/consultorios"
             element={<ConsultoriosAdmin />}
           />
 
           <Route path="/ipress/:id/monitores" element={<MonitoresAdmin />} />
+          <Route path="/ipress/:id/videos" element={<BibliotecaVideos />} />
           
         </Route>
         

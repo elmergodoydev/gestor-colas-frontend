@@ -27,6 +27,7 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import VerifiedOutlinedIcon from "@mui/icons-material/VerifiedOutlined";
 
 import api from "../services/api";
+import { useMinsaSession } from "../components/MinsaSessionGuard";
 import "./IPRESS.css";
 
 function obtenerMensajeError(error, mensajePredeterminado) {
@@ -64,6 +65,11 @@ function obtenerMensajeError(error, mensajePredeterminado) {
 
 export default function IPRESS() {
   const navigate = useNavigate();
+  const session = useMinsaSession();
+  const roles = Array.isArray(session?.user?.roles)
+    ? session.user.roles.map(String)
+    : [String(session?.user?.roles || "")];
+  const esGestorMINSA = roles.includes("185");
 
   const [ipress, setIpress] = useState([]);
   const [cargandoLista, setCargandoLista] = useState(true);
@@ -86,17 +92,30 @@ export default function IPRESS() {
     setCargandoLista(true);
 
     try {
-      const respuesta = await api.get("ipress/");
+      const respuesta = await fetch("/backend/auth/ipress/", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
 
-      const lista = Array.isArray(respuesta.data)
-        ? respuesta.data
-        : respuesta.data.results ?? [];
+      const datos = await respuesta.json();
+
+      if (!respuesta.ok) {
+        throw new Error(
+          datos?.mensaje || "No se pudieron cargar las IPRESS autorizadas."
+        );
+      }
+
+      const lista = Array.isArray(datos?.establecimientos)
+        ? datos.establecimientos
+        : [];
 
       setIpress(lista);
       setErrorPagina("");
     } catch (err) {
       setErrorPagina(
-        obtenerMensajeError(
+        err.message || obtenerMensajeError(
           err,
           "No se pudieron cargar las IPRESS registradas."
         )
@@ -241,7 +260,7 @@ export default function IPRESS() {
       <Box className="ipress-page__content">
         <Box className="ipress-page__header">
           <Typography className="ipress-page__eyebrow">
-            REGISTRAR IPRESS
+            {esGestorMINSA ? "REGISTRAR IPRESS" : "MI IPRESS"}
           </Typography>
 
         </Box>
@@ -284,7 +303,8 @@ export default function IPRESS() {
             </Typography>
           </Box>
 
-          <Box className="ipress-page__toolbar-actions">
+          {esGestorMINSA && (
+            <Box className="ipress-page__toolbar-actions">
             <Button
               variant="outlined"
               startIcon={<RefreshIcon />}
@@ -312,7 +332,8 @@ export default function IPRESS() {
             >
               Agregar IPRESS
             </Button>
-          </Box>
+            </Box>
+          )}
         </Box>
 
         {cargandoLista ? (
@@ -337,19 +358,23 @@ export default function IPRESS() {
 
             <Typography
               color="text.secondary"
-              sx={{ mt: 1, mb: 2.5 }}
+              sx={{ mt: 1, mb: esGestorMINSA ? 2.5 : 0 }}
             >
-              Registra un establecimiento para comenzar.
+              {esGestorMINSA
+                ? "Registra un establecimiento para comenzar."
+                : "No se encontró una IPRESS asociada a tu sesión institucional."}
             </Typography>
 
-            <Button
-              variant="contained"
-              startIcon={<AddCircleOutlinedIcon />}
-              onClick={abrirRegistro}
-              sx={{ textTransform: "none", borderRadius: 2 }}
-            >
-              Registrar primera IPRESS
-            </Button>
+            {esGestorMINSA && (
+              <Button
+                variant="contained"
+                startIcon={<AddCircleOutlinedIcon />}
+                onClick={abrirRegistro}
+                sx={{ textTransform: "none", borderRadius: 2 }}
+              >
+                Registrar primera IPRESS
+              </Button>
+            )}
           </Box>
         ) : (
           <Box className="ipress-page__grid">
@@ -390,6 +415,7 @@ export default function IPRESS() {
                   </CardContent>
                 </CardActionArea>
 
+                {esGestorMINSA && (
                 <CardActions className="ipress-card__actions">
                   <Button
                     color="error"
@@ -409,6 +435,7 @@ export default function IPRESS() {
                     Eliminar
                   </Button>
                 </CardActions>
+                )}
               </Card>
             ))}
           </Box>
