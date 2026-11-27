@@ -66,9 +66,12 @@ function obtenerMensajeError(error, mensajePredeterminado) {
 export default function IPRESS() {
   const navigate = useNavigate();
   const session = useMinsaSession();
-  const roles = Array.isArray(session?.user?.roles)
-    ? session.user.roles.map(String)
-    : [String(session?.user?.roles || "")];
+  const rolesUsuario = session?.user?.roles;
+  const roles = Array.isArray(rolesUsuario)
+    ? rolesUsuario.map((rol) => String(rol).trim())
+    : rolesUsuario
+      ? [String(rolesUsuario).trim()]
+      : [];
   const esGestorMINSA = roles.includes("185");
 
   const [ipress, setIpress] = useState([]);
@@ -99,11 +102,48 @@ export default function IPRESS() {
         headers: { Accept: "application/json" },
       });
 
-      const datos = await respuesta.json();
+      const contentType = respuesta.headers.get("content-type") || "";
+      const contenido = await respuesta.text();
+
+      let datos = null;
+
+      if (contentType.includes("application/json")) {
+        try {
+          datos = contenido ? JSON.parse(contenido) : {};
+        } catch {
+          throw new Error(
+            "El servidor indicó que devolvía JSON, pero la respuesta no tiene un formato válido."
+          );
+        }
+      } else {
+        console.error("Respuesta no JSON al cargar IPRESS:", {
+          status: respuesta.status,
+          contentType,
+          respuesta: contenido.slice(0, 500),
+        });
+
+        if (respuesta.status === 401 || respuesta.status === 302) {
+          throw new Error(
+            "La sesión institucional no está disponible o ha expirado. Vuelve a ingresar desde SIHCE."
+          );
+        }
+
+        throw new Error(
+          `El servidor devolvió una respuesta no JSON (HTTP ${respuesta.status}). Revisa la sesión, las rutas del proxy y los registros del Backend.`
+        );
+      }
 
       if (!respuesta.ok) {
         throw new Error(
-          datos?.mensaje || "No se pudieron cargar las IPRESS autorizadas."
+          datos?.mensaje ||
+            datos?.detail ||
+            `No se pudieron cargar las IPRESS (HTTP ${respuesta.status}).`
+        );
+      }
+
+      if (!Array.isArray(datos?.establecimientos)) {
+        throw new Error(
+          "La respuesta del Backend no contiene una lista válida de establecimientos."
         );
       }
 
