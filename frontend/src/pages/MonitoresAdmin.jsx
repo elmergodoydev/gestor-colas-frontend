@@ -10,6 +10,10 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   FormControlLabel,
   Paper,
   Stack,
@@ -75,13 +79,6 @@ export default function MonitoresAdmin() {
   const [videoIdsSeleccionados, setVideoIdsSeleccionados] = useState([]);
   const [errorVideos, setErrorVideos] = useState("");
 
-  const videosSeleccionados = useMemo(
-    () => videoIdsSeleccionados
-      .map((videoId) => videosDisponibles.find((video) => String(video.id) === String(videoId)))
-      .filter(Boolean),
-    [videoIdsSeleccionados, videosDisponibles]
-  );
-
   const seleccionValida = useMemo(
     () => codigosSeleccionados.filter((codigo) => catalogo.some((item) => item.codigo === codigo)),
     [codigosSeleccionados, catalogo]
@@ -97,7 +94,7 @@ export default function MonitoresAdmin() {
       setFuenteCatalogo(respuesta.data?.fuente_catalogo ?? "proveedor");
       setMonitores(respuesta.data?.monitores ?? []);
       try {
-        const respuestaVideos = await api.get("videos/");
+        const respuestaVideos = await api.get(`ipress/${id}/videos/`);
         setVideosDisponibles(respuestaVideos.data?.videos ?? []);
         setErrorVideos("");
       } catch (errorVideo) {
@@ -132,16 +129,6 @@ export default function MonitoresAdmin() {
     setVideoIdsSeleccionados((actuales) => {
       if (marcado) return [...actuales.filter((id) => String(id) !== String(videoId)), videoId];
       return actuales.filter((id) => String(id) !== String(videoId));
-    });
-  }
-
-  function moverVideo(indice, direccion) {
-    setVideoIdsSeleccionados((actuales) => {
-      const destino = indice + direccion;
-      if (destino < 0 || destino >= actuales.length) return actuales;
-      const siguiente = [...actuales];
-      [siguiente[indice], siguiente[destino]] = [siguiente[destino], siguiente[indice]];
-      return siguiente;
     });
   }
 
@@ -218,13 +205,46 @@ export default function MonitoresAdmin() {
 
   async function copiarCodigo() {
     if (!codigoGenerado?.codigo) return;
+
+    const texto = String(codigoGenerado.codigo);
     try {
-      await navigator.clipboard.writeText(codigoGenerado.codigo);
+      let copiadoCorrectamente = false;
+
+      // Primero intenta Clipboard API (HTTPS o localhost).
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(texto);
+          copiadoCorrectamente = true;
+        } catch {
+          // Si el navegador bloquea el permiso, se intenta el método alternativo.
+        }
+      }
+
+      // Alternativa para HTTP o navegadores que bloquean Clipboard API.
+      if (!copiadoCorrectamente) {
+        const campoTemporal = document.createElement("textarea");
+        campoTemporal.value = texto;
+        campoTemporal.setAttribute("readonly", "");
+        campoTemporal.style.position = "fixed";
+        campoTemporal.style.opacity = "0";
+        campoTemporal.style.pointerEvents = "none";
+        campoTemporal.style.left = "-9999px";
+        document.body.appendChild(campoTemporal);
+        campoTemporal.focus();
+        campoTemporal.select();
+        campoTemporal.setSelectionRange(0, campoTemporal.value.length);
+        copiadoCorrectamente = document.execCommand("copy");
+        document.body.removeChild(campoTemporal);
+      }
+
+      if (!copiadoCorrectamente) throw new Error("El navegador no permitió copiar el código.");
       setCopiado(true);
     } catch {
+      setCopiado(false);
       setError("No se pudo copiar automáticamente. Selecciona el código y cópialo manualmente.");
     }
   }
+
 
   if (cargando) {
     return <Box sx={{ minHeight: "60vh", display: "grid", placeItems: "center" }}><CircularProgress /></Box>;
@@ -245,14 +265,57 @@ export default function MonitoresAdmin() {
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {mensaje && <Alert severity="success" onClose={() => setMensaje("")}>{mensaje}</Alert>}
 
-        {codigoGenerado && <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 }, borderRadius: 3, borderColor: "#bfdbfe", bgcolor: "#f8fbff" }}>
-          <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
-            <Chip color="success" size="small" label="Código de activación generado" />
-            <Typography variant="h6" fontWeight={700}>{codigoGenerado.monitor?.nombre}</Typography>
-            <Typography variant="h3" fontWeight={800} sx={{ color: "#0f172a", letterSpacing: { xs: 2, sm: 5 }, overflowWrap: "anywhere", fontSize: { xs: 32, sm: 40 } }}>{codigoGenerado.codigo}</Typography>
-            <Alert severity="info" sx={{ width: "100%" }}>El código vence en 30 minutos y solo puede utilizarse una vez. </Alert>
-          </Stack>
-        </Paper>}
+        <Dialog
+          open={Boolean(codigoGenerado)}
+          onClose={() => { setCodigoGenerado(null); setCopiado(false); }}
+          fullWidth
+          maxWidth="xs"
+          PaperProps={{ sx: { borderRadius: 3, p: 0.5 } }}
+        >
+          <DialogTitle sx={{ textAlign: "center", pt: 3, pb: 1, fontWeight: 750 }}>
+            Código de activación generado
+          </DialogTitle>
+          <DialogContent sx={{ textAlign: "center", px: { xs: 2.5, sm: 3.5 }, pt: "8px !important" }}>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {codigoGenerado?.monitor?.nombre}
+            </Typography>
+            <Typography
+              variant="h3"
+              fontWeight={800}
+              sx={{ color: "#0f172a", letterSpacing: { xs: 2, sm: 5 }, overflowWrap: "anywhere", fontSize: { xs: 32, sm: 40 }, py: 1 }}
+            >
+              {codigoGenerado?.codigo}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              Ingresa este código en la computadora del monitor.
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+              Estará activo durante 30 minutos y solo puede utilizarse una vez.
+            </Typography>
+            {copiado && (
+              <Alert severity="success" sx={{ mt: 2, justifyContent: "center" }}>
+                Código copiado al portapapeles.
+              </Alert>
+            )}
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5, justifyContent: "center", gap: 1 }}>
+            <Button
+              onClick={copiarCodigo}
+              variant="contained"
+              startIcon={<ContentCopyOutlinedIcon />}
+              sx={{ textTransform: "none", borderRadius: 2, boxShadow: "none" }}
+            >
+              Copiar código
+            </Button>
+            <Button
+              onClick={() => { setCodigoGenerado(null); setCopiado(false); }}
+              variant="outlined"
+              sx={{ textTransform: "none", borderRadius: 2 }}
+            >
+              Cerrar
+            </Button>
+          </DialogActions>
+        </Dialog>
 
         <Card variant="outlined" sx={{ borderRadius: 3, borderColor: "#e2e8f0", boxShadow: "none" }}>
           <CardContent sx={{ p: { xs: 2, md: 3 } }}>
@@ -270,13 +333,15 @@ export default function MonitoresAdmin() {
                   <Typography fontWeight={700}>Consultorios para mostrar</Typography>
                   <Chip size="small" label={`${seleccionValida.length} seleccionados`} variant="outlined" />
                 </Stack>
-                {catalogo.length === 0 ? <Alert severity="warning">La API no ha devuelto consultorios para esta IPRESS.</Alert> : <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" }, gap: 1.25 }}>
+                {catalogo.length === 0 ? <Alert severity="warning">La API no ha devuelto consultorios para esta IPRESS.</Alert> : <Box sx={{ maxHeight: { xs: 300, md: 390 }, overflowY: "auto", overflowX: "hidden", pr: 1, scrollbarWidth: "thin", "&::-webkit-scrollbar": { width: 7 }, "&::-webkit-scrollbar-thumb": { bgcolor: "#cbd5e1", borderRadius: 8 } }}>
+                  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" }, gap: 1.25, alignContent: "start" }}>
                   {catalogo.map((consultorio) => {
                     const marcado = codigosSeleccionados.includes(consultorio.codigo);
                     return <Paper key={consultorio.codigo} variant="outlined" sx={{ borderRadius: 2, p: 1.25, borderColor: marcado ? "primary.main" : "#e2e8f0", bgcolor: marcado ? "#f5f9ff" : "#fff" }}>
                       <FormControlLabel sx={{ display: "flex", alignItems: "flex-start", m: 0, width: "100%" }} control={<Checkbox checked={marcado} onChange={(event) => alternarConsultorio(consultorio.codigo, event.target.checked)} />} label={<Box sx={{ pt: 0.5 }}><Typography fontWeight={700}>{consultorio.nombre}</Typography></Box>} />
                     </Paper>;
                   })}
+                  </Box>
                 </Box>}
               </Box>
 
@@ -297,7 +362,6 @@ export default function MonitoresAdmin() {
                   <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" }, gap: 1 }}>
                     {videosDisponibles.map((video) => {
                       const marcado = videoIdsSeleccionados.some((videoId) => String(videoId) === String(video.id));
-                      const posicion = videoIdsSeleccionados.findIndex((videoId) => String(videoId) === String(video.id));
                       return (
                         <Paper key={video.id} variant="outlined" sx={{ p: 1, minWidth: 0, borderRadius: 2, borderColor: marcado ? "#8b6dcc" : "#e2e8f0", bgcolor: marcado ? "#faf7ff" : "#fff" }}>
                           <FormControlLabel
@@ -305,7 +369,6 @@ export default function MonitoresAdmin() {
                             control={<Checkbox size="small" checked={marcado} onChange={(event) => alternarVideo(video.id, event.target.checked)} />}
                             label={<Box sx={{ pt: 1, minWidth: 0 }}>
                               <Typography fontWeight={750} sx={{ lineHeight: 1.25, overflowWrap: "anywhere" }}>{video.titulo}</Typography>
-                              {marcado && <Chip size="small" color="secondary" variant="outlined" label={`En la lista: ${posicion + 1}`} sx={{ mt: 0.5, height: 22 }} />}
                             </Box>}
                           />
                         </Paper>
@@ -314,28 +377,9 @@ export default function MonitoresAdmin() {
                   </Box>
                 )}
 
-                {videosSeleccionados.length > 0 && (
-                  <Box sx={{ mt: 2 }}>
-                    <Divider sx={{ mb: 1.5 }} />
-                    <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>Orden de reproducción</Typography>
-                    <Stack spacing={0.75}>
-                      {videosSeleccionados.map((video, indice) => (
-                        <Paper key={video.id} variant="outlined" sx={{ display: "flex", alignItems: "center", gap: 1, p: 1, borderRadius: 2, minWidth: 0 }}>
-                          <Chip size="small" label={indice + 1} color="secondary" />
-                          <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography variant="body2" fontWeight={750} sx={{ overflowWrap: "anywhere" }}>{video.titulo}</Typography>
-                            <Typography variant="caption" color="text.secondary">{video.nombre_archivo}</Typography>
-                          </Box>
-                          <Button type="button" size="small" variant="outlined" onClick={() => moverVideo(indice, -1)} disabled={indice === 0} aria-label={`Mover ${video.titulo} arriba`} sx={{ minWidth: 35, px: 1, textTransform: "none" }}>↑</Button>
-                          <Button type="button" size="small" variant="outlined" onClick={() => moverVideo(indice, 1)} disabled={indice === videosSeleccionados.length - 1} aria-label={`Mover ${video.titulo} abajo`} sx={{ minWidth: 35, px: 1, textTransform: "none" }}>↓</Button>
-                        </Paper>
-                      ))}
-                    </Stack>
-                  </Box>
-                )}
-              </Paper>
 
-              <Divider />
+              </Paper>
+              
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
                 <Button type="submit" variant="contained" startIcon={guardando ? <CircularProgress size={18} color="inherit" /> : monitorEditando ? <EditOutlinedIcon /> : undefined} disabled={guardando || catalogo.length === 0} sx={{ minHeight: 44, borderRadius: 2, textTransform: "none", boxShadow: "none" }}>{guardando ? "Guardando..." : monitorEditando ? "Guardar cambios" : "Registrar monitor"}</Button>
                 {monitorEditando && <Button type="button" variant="text" onClick={limpiarFormulario} sx={{ minHeight: 44, textTransform: "none" }}>Cancelar edición</Button>}

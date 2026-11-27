@@ -19,7 +19,7 @@ import ArrowBackOutlinedIcon from "@mui/icons-material/ArrowBackOutlined";
 import MedicalServicesOutlinedIcon from "@mui/icons-material/MedicalServicesOutlined";
 import TvOutlinedIcon from "@mui/icons-material/TvOutlined";
 
-import api from "../services/api";
+import { useMinsaSession } from "../components/MinsaSessionGuard";
 
 const DRAWER_WIDTH = 250;
 
@@ -47,9 +47,15 @@ const estiloEnlace = {
 
 export default function AdminLayout() {
   const location = useLocation();
+  const session = useMinsaSession();
+  const nombreUsuario = session?.user?.full_name || "";
+  const rolesSesion = Array.isArray(session?.user?.roles)
+    ? session.user.roles.map(String)
+    : [String(session?.user?.roles || "")];
+  const esGestorMINSA = rolesSesion.includes("185");
 
   const coincidencia = location.pathname.match(
-    /^\/ipress\/(\d+)\/(consultorios|monitores)\/?$/
+    /^\/ipress\/(\d+)\/(consultorios|monitores|videos)\/?$/
   );
 
   const idIPRESS = coincidencia?.[1] ?? null;
@@ -66,11 +72,18 @@ export default function AdminLayout() {
 
     async function cargarNombre() {
       try {
-        const respuesta = await api.get("ipress/");
+        const respuesta = await fetch("/backend/auth/ipress/", {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+        const datos = await respuesta.json();
 
-        const lista = Array.isArray(respuesta.data)
-          ? respuesta.data
-          : respuesta.data.results ?? [];
+        if (!respuesta.ok) {
+          throw new Error(datos?.mensaje || "No se pudo consultar la IPRESS.");
+        }
+
+        const lista = datos?.establecimientos ?? [];
 
         const establecimiento = lista.find(
           (item) => String(item.id) === idIPRESS
@@ -98,14 +111,9 @@ export default function AdminLayout() {
 
   const opcionesGlobales = [
     {
-      texto: "Registrar IPRESS",
+      texto: esGestorMINSA ? "Registrar IPRESS" : "Mi IPRESS",
       ruta: "/ipress",
       icono: <BusinessOutlinedIcon />,
-    },
-    {
-      texto: "Biblioteca de videos",
-      ruta: "/videos",
-      icono: <VideoLibraryOutlinedIcon />,
     },
   ];
 
@@ -119,6 +127,11 @@ export default function AdminLayout() {
       texto: "Registrar monitores",
       ruta: `/ipress/${idIPRESS}/monitores`,
       icono: <TvOutlinedIcon />,
+    },
+    {
+      texto: "Biblioteca de videos",
+      ruta: `/ipress/${idIPRESS}/videos`,
+      icono: <VideoLibraryOutlinedIcon />,
     },
   ];
 
@@ -212,7 +225,7 @@ export default function AdminLayout() {
               </ListItemIcon>
 
               <ListItemText
-                primary="Todas las IPRESS"
+                primary={esGestorMINSA ? "Todas las IPRESS" : "Mi IPRESS"}
                 slotProps={{
                   primary: {
                     sx: { fontSize: 13 }
@@ -263,7 +276,7 @@ export default function AdminLayout() {
               letterSpacing: 1,
             }}
           >
-            {idIPRESS ? "CONFIGURACIÓN" : "ADMINISTRACIÓN"}
+            {idIPRESS ? "CONFIGURACIÓN" : (esGestorMINSA ? "ADMINISTRACIÓN" : "ESTABLECIMIENTO")}
           </Typography>
 
           <List disablePadding>
@@ -313,6 +326,27 @@ export default function AdminLayout() {
           bgcolor: "#f8fafc",
         }}
       >
+      <Box
+        sx={{
+          height: "76px",
+          minHeight: "76px",
+          boxSizing: "border-box",
+          px: { xs: 2, md: 3 },
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          bgcolor: "#ffffff",
+          borderBottom: "1px solid #e2e8f0",
+        }}
+      >
+          <Typography
+            variant="body2"
+            fontWeight={600}
+            color="#334155"
+          >
+            {nombreUsuario}
+          </Typography>
+        </Box>
         <Outlet />
       </Box>
     </Box>

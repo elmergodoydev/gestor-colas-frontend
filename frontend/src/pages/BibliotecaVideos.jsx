@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -85,6 +86,8 @@ function resolverUrlVideo(url) {
 }
 
 export default function BibliotecaVideos() {
+  const { id } = useParams();
+  const [establecimiento, setEstablecimiento] = useState(null);
   const inputRef = useRef(null);
   const [videos, setVideos] = useState([]);
   const [archivo, setArchivo] = useState(null);
@@ -101,14 +104,15 @@ export default function BibliotecaVideos() {
     setCargando(true);
     setError("");
     try {
-      const respuesta = await api.get("videos/");
+      const respuesta = await api.get(`ipress/${id}/videos/`);
       setVideos(respuesta.data?.videos ?? []);
+      setEstablecimiento(respuesta.data?.establecimiento ?? null);
     } catch (err) {
       setError(mensajeError(err, "No se pudo cargar la biblioteca de videos."));
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [id]);
 
   useEffect(() => { cargarVideos(); }, [cargarVideos]);
 
@@ -155,7 +159,7 @@ export default function BibliotecaVideos() {
     formulario.append("archivo", archivo);
     formulario.append("titulo", titulo.trim() || archivo.name.replace(/\.[^.]+$/, ""));
     try {
-      const respuesta = await api.post("videos/", formulario, {
+      const respuesta = await api.post(`ipress/${id}/videos/`, formulario, {
         headers: { "Content-Type": "multipart/form-data" },
         onUploadProgress: (eventProgress) => {
           if (eventProgress.total) setProgreso(Math.round((eventProgress.loaded * 100) / eventProgress.total));
@@ -180,7 +184,7 @@ export default function BibliotecaVideos() {
     setError("");
     setMensaje("");
     try {
-      await api.delete(`videos/${video.id}/`);
+      await api.delete(`ipress/${id}/videos/${video.id}/`);
       setVideos((actuales) => actuales.filter((item) => item.id !== video.id));
       setMensaje(`Se eliminó «${video.titulo}».`);
     } catch (err) {
@@ -197,10 +201,11 @@ export default function BibliotecaVideos() {
           <Box sx={{ minWidth: 0 }}>
             
             <Typography variant="h4" fontWeight={800} sx={{ mt: 0.25, color: "#0f172a", fontSize: { xs: 26, md: 31 } }}>Biblioteca de videos</Typography>
+            {establecimiento && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{establecimiento.nombre_ipress} · RENIPRESS: {establecimiento.codigo_renipress}</Typography>}
             
           </Box>
           <Stack direction="row" spacing={1} alignItems="center">
-            <Chip label={`${videos.length} video${videos.length === 1 ? "" : "s"}`} variant="outlined" sx={{ bgcolor: "#fff" }} />
+            <Chip label={`${videos.length}/3 videos`} variant="outlined" sx={{ bgcolor: "#fff" }} />
             <Button size="small" variant="outlined" onClick={cargarVideos} disabled={cargando} startIcon={cargando ? <CircularProgress size={16} /> : <RefreshIcon />} sx={{ textTransform: "none", whiteSpace: "nowrap" }}>Actualizar</Button>
           </Stack>
         </Stack>
@@ -214,13 +219,14 @@ export default function BibliotecaVideos() {
               <Box sx={{ width: 48, height: 48, flexShrink: 0, borderRadius: 2, bgcolor: "#eaf3ff", color: "#155db3", display: "grid", placeItems: "center", fontSize: 28, fontWeight: 800 }}>↑</Box>
               <Box sx={{ minWidth: 0, flex: 1 }}>
                 <Typography fontWeight={800}>Cargar video institucional</Typography>
-                <Typography variant="body2" color="text.secondary">Formatos MP4 y WebM · máximo 50 MB por archivo.</Typography>
+                <Typography variant="body2" color="text.secondary">Formatos MP4 y WebM · máximo 50 MB por archivo · hasta 3 videos por IPRESS.</Typography>
+                {videos.length >= 3 && <Alert severity="warning" sx={{ mt: 1 }}>Esta IPRESS alcanzó el límite de 3 videos. Elimina uno para cargar otro.</Alert>}
                 {archivo && <Typography variant="caption" color="primary.main" sx={{ display: "block", mt: 0.5, overflowWrap: "anywhere" }}>{archivo.name} · {formatoBytes(archivo.size)}</Typography>}
               </Box>
               <TextField size="small" label="Título (opcional)" value={titulo} onChange={(event) => setTitulo(event.target.value)} slotProps={{ htmlInput: { maxLength: 180 } }} sx={{ width: { xs: "100%", md: 230 } }} />
               <input ref={inputRef} hidden type="file" accept={FORMATOS} onChange={seleccionarArchivo} />
               <Button type="button" variant="outlined" onClick={() => inputRef.current?.click()} sx={{ minHeight: 40, textTransform: "none", whiteSpace: "nowrap" }}>Elegir archivo</Button>
-              <Button type="submit" variant="contained" disabled={!archivo || subiendo} startIcon={subiendo ? <CircularProgress size={17} color="inherit" /> : <span aria-hidden="true">↑</span>} sx={{ minHeight: 40, minWidth: 115, textTransform: "none", boxShadow: "none", whiteSpace: "nowrap" }}>{subiendo ? "Cargando…" : "Subir video"}</Button>
+              <Button type="submit" variant="contained" disabled={!archivo || subiendo || videos.length >= 3} startIcon={subiendo ? <CircularProgress size={17} color="inherit" /> : <span aria-hidden="true">↑</span>} sx={{ minHeight: 40, minWidth: 115, textTransform: "none", boxShadow: "none", whiteSpace: "nowrap" }}>{subiendo ? "Cargando…" : "Subir video"}</Button>
             </Stack>
             {subiendo && <Box sx={{ mt: 2 }}><LinearProgress variant="determinate" value={progreso} /><Typography variant="caption" color="text.secondary">Subiendo archivo: {progreso}%</Typography></Box>}
           </CardContent>
