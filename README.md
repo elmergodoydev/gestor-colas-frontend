@@ -18,18 +18,20 @@ El sistema se compone de tres repositorios, cada uno con su propio `docker/docke
 
 ## Rutas de la aplicación
 
-Con `APP_BASE_PATH=/gestor-colas`, en `http://<host>:15012`:
+Con `APP_BASE_PATH=/front`, en `https://dgestorcolas.minsa.gob.pe` (o `http://<host>:15012`).
+Las pantallas de administración exigen sesión del login de SIHCE (`MinsaSessionGuard`), que solo
+funciona entrando por un dominio `*.minsa.gob.pe`:
 
 | Ruta | Uso |
 | :-- | :-- |
-| `/gestor-colas/ipress` | Administración de IPRESS (inicio; `/` redirige aquí). |
-| `/gestor-colas/ipress/{id}/consultorios` | Consultorios de la IPRESS: sincronización y códigos de activación. |
-| `/gestor-colas/ipress/{id}/monitores` | Monitores de TV: consultorios asignados y códigos de activación. |
-| `/gestor-colas/videos` | Biblioteca de videos de los monitores. |
-| `/gestor-colas/config` | Configuración. |
-| `/gestor-colas/consultorio` | Pantalla de la PC del consultorio (se activa con código). |
-| `/gestor-colas/pantalla` | Monitor de TV de la sala de espera (se activa con código). |
-| `/gestor-colas/admin/` | Admin de Django (proxy al backend). |
+| `/front/ipress` | Administración de IPRESS (inicio; `/` redirige aquí). Requiere login SIHCE. |
+| `/front/ipress/{id}/consultorios` | Consultorios de la IPRESS: sincronización y códigos de activación. |
+| `/front/ipress/{id}/monitores` | Monitores de TV: consultorios asignados y códigos de activación. |
+| `/front/videos` | Biblioteca de videos de los monitores. |
+| `/front/consultorio` | Pantalla de la PC del consultorio (se activa con código). |
+| `/front/pantalla` | Monitor de TV de la sala de espera (se activa con código). |
+| `/backend/admin/` | Admin de Django (proxy al backend). |
+| `/backend/auth/` | Inicio de sesión con el login central de SIHCE. |
 
 ## Estructura del repositorio
 
@@ -62,7 +64,7 @@ docker-compose los agrupa en **un mismo proyecto** (`docker`). Por eso:
 cd ~/gestor-colas-frontend/docker
 docker-compose pull
 docker-compose up -d
-curl -s -o /dev/null -w "%{http_code}\n" http://localhost:15012/gestor-colas/   # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:15012/front/   # 200
 ```
 
 ## Ambiente de desarrollo (referencia)
@@ -71,7 +73,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:15012/gestor-colas/   
 | :-- | :-- |
 | Servidor | `10.10.3.133` |
 | Carpeta de despliegue | `~/gestor-colas-frontend/docker` |
-| URL de la aplicación | `http://10.10.3.133:15012/gestor-colas/` |
+| URL de la aplicación | `https://dgestorcolas.minsa.gob.pe/front/` (o `http://10.10.3.133:15012/front/`) |
 
 ## Ubicación del archivo Docker Compose
 
@@ -97,9 +99,9 @@ Desde la raíz del repositorio (el contexto de construcción es la carpeta del c
 
 ```bash
 docker build -f docker/Dockerfile \
-  --build-arg APP_BASE_PATH=/gestor-colas \
-  -t reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0 frontend
-docker push reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0
+  --build-arg APP_BASE_PATH=/front \
+  -t reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.3 frontend
+docker push reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.3
 ```
 
 > La imagen queda compilada para el subdirectorio indicado en `APP_BASE_PATH`. Si un ambiente
@@ -131,13 +133,13 @@ O copiar solo la carpeta `docker/` a `~/gestor-colas-frontend/docker` en el serv
 
 Editar en el archivo `docker-compose.yml` la línea que contiene la versión de la imagen Docker:
 
-- `reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0`
+- `reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.3`
 
 ### 4. Editar los archivos de configuración
 
 **Archivo:** `docker/mcs-minsa/properties/gestor-colas-frontend.env`
 ```properties
-APP_BASE_PATH  ==> Subdirectorio público (por defecto /gestor-colas). Debe coincidir con el
+APP_BASE_PATH  ==> Subdirectorio público (por defecto /front). Debe coincidir con el
                    usado al construir la imagen y con el del backend.
 ```
 
@@ -160,9 +162,9 @@ Verificación funcional:
 
 | Petición | Respuesta esperada |
 | :-- | :-- |
-| `GET http://<host>:15012/gestor-colas/` | `200` (aplicación React) |
-| `GET http://<host>:15012/gestor-colas/admin/` | `302` (proxy hacia el backend) |
-| `GET http://<host>:15012/gestor-colas/static/admin/css/base.css` | `200` (volumen de estáticos) |
+| `GET http://<host>:15012/front/` | `200` (aplicación React) |
+| `GET http://<host>:15012/backend/admin/` | `302` (proxy hacia el backend) |
+| `GET http://<host>:15012/backend/static/admin/css/base.css` | `200` (volumen de estáticos) |
 
 ---
 

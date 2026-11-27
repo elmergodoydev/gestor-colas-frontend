@@ -5,12 +5,12 @@ version: '2.3'
 # Requiere que el backend esté desplegado antes (ver README.md).
 services:
   gestorcolasfrontend:
-    image: gestor-colas-frontend:local  #reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0  
-    build:
-     context: ../frontend
-     dockerfile: ../docker/Dockerfile
-     args:
-       APP_BASE_PATH: /front
+    image: reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.3 #gestor-colas-frontend:local
+    # build:
+    #  context: ../frontend
+    #  dockerfile: ../docker/Dockerfile
+    #  args:
+    #    APP_BASE_PATH: /front
     container_name: gestorcolasfrontend
     hostname: gestorcolasfrontend
     ports:

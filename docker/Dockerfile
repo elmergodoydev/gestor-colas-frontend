@@ -2,7 +2,7 @@
 # proxy hacia el backend (gestorcolasbackend:8000) para /api, /ws y /admin.
 # Se construye con la carpeta del código fuente como contexto:
 #   docker build -f docker/Dockerfile --build-arg APP_BASE_PATH=/front \
-#     -t reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.0 frontend
+#     -t reposdocker.minsa.gob.pe/gestor-colas-frontend:1.0.3 frontend
 FROM node:24-alpine AS build
 
 WORKDIR /app
