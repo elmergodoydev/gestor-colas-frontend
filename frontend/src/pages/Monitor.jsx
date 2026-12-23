@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../services/api";
+<<<<<<< Updated upstream
+=======
+import {
+  desbloquearAudio,
+  reproducirSecuencia,
+  detenerAudio as detenerReproduccion,
+} from "../services/audioService";
+>>>>>>> Stashed changes
 import "./Monitor.css";
 
 const RETRASO_RECONEXION_INICIAL = 2000;
@@ -155,7 +163,11 @@ export default function Monitor() {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
+<<<<<<< Updated upstream
   const [sonidoActivo, setSonidoActivo] = useState(false);
+=======
+  const [sonidoBloqueado, setSonidoBloqueado] = useState(false);
+>>>>>>> Stashed changes
   const [pantallaCompleta, setPantallaCompleta] = useState(Boolean(document.fullscreenElement));
   const [controlesVisibles, setControlesVisibles] = useState(false);
   const [indiceVideo, setIndiceVideo] = useState(0);
@@ -165,10 +177,15 @@ export default function Monitor() {
   const cursorRef = useRef(null);
   const colaVozRef = useRef([]);
   const reproduciendoRef = useRef(false);
-  const sonidoActivoRef = useRef(false);
+  const sonidoActivoRef = useRef(true);
   const audioHabilitadoRef = useRef(false);
+<<<<<<< Updated upstream
   const vozNativaRef = useRef(null);
   const vozSeleccionadaRef = useRef(null);
+=======
+  const primerGestoRef = useRef(false);
+  const menuRef = useRef(null);
+>>>>>>> Stashed changes
   const procesandoEventosRef = useRef(false);
   const montadoRef = useRef(false);
   const anunciadosRef = useRef(new Set());
@@ -180,7 +197,11 @@ export default function Monitor() {
       window.clearTimeout(temporizadorVozRef.current);
       temporizadorVozRef.current = null;
     }
+<<<<<<< Updated upstream
     if (vozNativaRef.current) vozNativaRef.current.cancel();
+=======
+    detenerReproduccion();
+>>>>>>> Stashed changes
     reproduciendoRef.current = false;
   }, []);
 
@@ -229,8 +250,6 @@ export default function Monitor() {
     localStorage.removeItem("monitor_nombre_equipo");
     setMonitorToken("");
     setDatos(null);
-    sonidoActivoRef.current = false;
-    setSonidoActivo(false);
     setError(mensajeUsuario);
     setCargandoSesion(false);
     cursorRef.current = null;
@@ -246,6 +265,8 @@ export default function Monitor() {
       return;
     }
 
+    // Antes de esperar al servidor: el envío del código cuenta como pulsación.
+    prepararPantalla();
     setActivando(true);
     setError("");
     setMensaje("");
@@ -261,8 +282,6 @@ export default function Monitor() {
       setCodigo("");
       setDatos(null);
       setMonitorToken(token);
-      setSonidoActivo(false);
-      sonidoActivoRef.current = false;
       setControlesVisibles(false);
       setMensaje("Monitor activado correctamente.");
     } catch (err) {
@@ -290,6 +309,7 @@ export default function Monitor() {
     }
   }, [limpiarSesionLocal]);
 
+<<<<<<< Updated upstream
   // Detecta voces locales. Chrome/Windows puede tardar varios segundos en
   // poblar getVoices(); se consulta hasta que estén disponibles, sin llamadas al servidor.
   useEffect(() => {
@@ -357,6 +377,9 @@ export default function Monitor() {
 
   const procesarVoz = useCallback(() => {
     const sintesis = vozNativaRef.current;
+=======
+  const procesarVoz = useCallback(async () => {
+>>>>>>> Stashed changes
     if (
       !audioHabilitadoRef.current ||
       !sonidoActivoRef.current ||
@@ -366,14 +389,14 @@ export default function Monitor() {
     ) return;
 
     const anuncio = colaVozRef.current.shift();
-    if (!anuncio?.nombre || !anuncio?.consultorio) {
+    if (!anuncio?.audios?.length) {
       temporizadorVozRef.current = window.setTimeout(() => procesarVoz(), 0);
       return;
     }
 
-    const texto = `${anuncio.nombre}, acercarse a ${anuncio.consultorio}.`;
     reproduciendoRef.current = true;
 
+<<<<<<< Updated upstream
     const reproducir = (repeticion = 0) => {
       if (!audioHabilitadoRef.current || !sonidoActivoRef.current) {
         reproduciendoRef.current = false;
@@ -469,8 +492,64 @@ export default function Monitor() {
       colaVozRef.current = [];
       detenerAudio();
       return;
+=======
+    try {
+      // Se conserva el comportamiento actual: cada llamado se anuncia dos veces.
+      for (let repeticion = 0; repeticion < 2; repeticion += 1) {
+        if (!sonidoActivoRef.current) break;
+        await reproducirSecuencia(anuncio.audios);
+        if (repeticion === 0 && sonidoActivoRef.current) {
+          await new Promise((resolve) => window.setTimeout(resolve, 650));
+        }
+      }
+    } catch (error) {
+      if (!sonidoActivoRef.current) return;
+      console.error("[Monitor] No se pudo reproducir el llamado:", error);
+      // El navegador bloqueó el sonido: se reactiva con la siguiente pulsación.
+      if (error?.name === "NotAllowedError") {
+        audioHabilitadoRef.current = false;
+        setSonidoBloqueado(true);
+        return;
+      }
+      setError("No se pudo reproducir un llamado. Revisa el volumen y la conexión.");
+    } finally {
+      reproduciendoRef.current = false;
+      if (sonidoActivoRef.current && colaVozRef.current.length > 0) {
+        temporizadorVozRef.current = window.setTimeout(() => {
+          temporizadorVozRef.current = null;
+          procesarVoz();
+        }, 200);
+      }
     }
+  }, []);
 
+  // El sonido está siempre activado. Si el navegador lo bloquea (política de
+  // reproducción automática), se habilita con la primera pulsación.
+  const activarSonido = useCallback(() => {
+    if (audioHabilitadoRef.current) return;
+    desbloquearAudio()
+      .then(() => {
+        audioHabilitadoRef.current = true;
+        setSonidoBloqueado(false);
+        colaVozRef.current = colaVozRef.current.slice(-3);
+        procesarVoz();
+      })
+      .catch(() => setSonidoBloqueado(true));
+  }, [procesarVoz]);
+
+  // Debe ejecutarse dentro de un clic o una tecla del control remoto.
+  const prepararPantalla = useCallback(() => {
+    if (!primerGestoRef.current) {
+      primerGestoRef.current = true;
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.()?.catch(() => {});
+      }
+>>>>>>> Stashed changes
+    }
+    activarSonido();
+  }, [activarSonido]);
+
+<<<<<<< Updated upstream
     sintesis.cancel();
     reproduciendoRef.current = true;
     const prueba = new SpeechSynthesisUtterance("Llamados por voz activados.");
@@ -507,6 +586,34 @@ export default function Monitor() {
       console.info("[Monitor] No se pudo habilitar la voz:", error);
     }
   }
+=======
+  useEffect(() => {
+    if (!monitorToken) return undefined;
+    activarSonido();
+    document.addEventListener("click", prepararPantalla, true);
+    document.addEventListener("keydown", prepararPantalla, true);
+    return () => {
+      document.removeEventListener("click", prepararPantalla, true);
+      document.removeEventListener("keydown", prepararPantalla, true);
+    };
+  }, [monitorToken, activarSonido, prepararPantalla]);
+
+  // Las opciones del ojo se cierran al pulsar fuera de ellas.
+  useEffect(() => {
+    if (!controlesVisibles) return undefined;
+    const cerrar = (event) => {
+      if (event.type === "keydown" ? event.key === "Escape" : !menuRef.current?.contains(event.target)) {
+        setControlesVisibles(false);
+      }
+    };
+    document.addEventListener("click", cerrar);
+    document.addEventListener("keydown", cerrar);
+    return () => {
+      document.removeEventListener("click", cerrar);
+      document.removeEventListener("keydown", cerrar);
+    };
+  }, [controlesVisibles]);
+>>>>>>> Stashed changes
 
   const obtenerEventos = useCallback(async (token) => {
     if (procesandoEventosRef.current) return;
@@ -528,8 +635,36 @@ export default function Monitor() {
         for (const evento of nuevosEventos) {
           if (anunciadosRef.current.has(evento.id)) continue;
           anunciadosRef.current.add(evento.id);
+<<<<<<< Updated upstream
           const paciente = obtenerNombrePaciente(evento.nombre_paciente, evento.nombres_paciente, evento.apellido_paterno_paciente);
           colaVozRef.current.push({ nombre: paciente.voz, consultorio: evento.nombre_consultorio });
+=======
+
+          // Si el evento corresponde a un llamado que ya está visible, se aplica
+          // un pulso breve de rellamado sobre esa tarjeta.
+          const idLlamadoEvento = evento.llamado_id ?? evento.id_llamado ?? evento.llamado?.id;
+          const normalizar = (valor) => String(valor || "").trim().toLocaleLowerCase("es");
+          const tarjetaEvento = llamadosActivosRef.current.find((llamado) => {
+            if (idLlamadoEvento != null && String(llamado.id) === String(idLlamadoEvento)) return true;
+            const mismoPaciente =
+              normalizar(llamado.nombre_paciente) === normalizar(evento.nombre_paciente) ||
+              (normalizar(llamado.nombres_paciente) === normalizar(evento.nombres_paciente) &&
+               normalizar(llamado.apellido_paterno_paciente) === normalizar(evento.apellido_paterno_paciente));
+            return mismoPaciente &&
+              normalizar(llamado.nombre_consultorio) === normalizar(evento.nombre_consultorio);
+          });
+
+          if (tarjetaEvento) {
+            setLlamadoReanimadoId(String(tarjetaEvento.id));
+            if (temporizadorRellamadoRef.current) window.clearTimeout(temporizadorRellamadoRef.current);
+            temporizadorRellamadoRef.current = window.setTimeout(() => {
+              setLlamadoReanimadoId(null);
+              temporizadorRellamadoRef.current = null;
+            }, 6000);
+          }
+
+          colaVozRef.current.push({ audios: evento.audios });
+>>>>>>> Stashed changes
         }
         procesarVoz();
       }
@@ -765,6 +900,42 @@ export default function Monitor() {
   const videosReproduccion = datos?.videos_reproduccion || [];
   const videoActual = videosReproduccion[indiceVideo] || videosReproduccion[0] || null;
 
+<<<<<<< Updated upstream
+=======
+  // Resalta únicamente los llamados que llegan después de la carga inicial.
+  // La animación es visual y no modifica la cola de voz ni el estado del backend.
+  useEffect(() => {
+    llamadosActivosRef.current = llamados;
+    const idsActuales = llamados.map((llamado) => String(llamado.id));
+    if (idsPreviosLlamadosRef.current === null) {
+      idsPreviosLlamadosRef.current = idsActuales;
+      return undefined;
+    }
+
+    const anteriores = new Set(idsPreviosLlamadosRef.current);
+    const entrantes = idsActuales.filter((id) => !anteriores.has(id));
+    idsPreviosLlamadosRef.current = idsActuales;
+
+    if (entrantes.length) {
+      setLlamadosNuevos(entrantes);
+      if (temporizadorAnimacionRef.current) {
+        window.clearTimeout(temporizadorAnimacionRef.current);
+      }
+      temporizadorAnimacionRef.current = window.setTimeout(() => {
+        setLlamadosNuevos([]);
+        temporizadorAnimacionRef.current = null;
+      }, 6000);
+    }
+
+    return undefined;
+  }, [llamados]);
+
+  useEffect(() => () => {
+    if (temporizadorAnimacionRef.current) window.clearTimeout(temporizadorAnimacionRef.current);
+    if (temporizadorRellamadoRef.current) window.clearTimeout(temporizadorRellamadoRef.current);
+  }, []);
+
+>>>>>>> Stashed changes
   if (!monitorToken) {
     return (
       <main className="monitor-activation-screen">
@@ -826,7 +997,7 @@ export default function Monitor() {
             <strong>{fechaActual()}</strong>
           </div>
           <div className="monitor-clock" aria-label={`Hora actual ${horaReloj}`}>{horaReloj.slice(0, 5)}</div>
-          <div className="monitor-tools-wrap">
+          <div className="monitor-tools-wrap" ref={menuRef}>
             <button
               className={`monitor-eye-button ${controlesVisibles ? "is-open" : ""}`}
               type="button"
@@ -843,10 +1014,13 @@ export default function Monitor() {
                   <IconoPantallaCompleta activo={pantallaCompleta} />
                   <span>{pantallaCompleta ? "Salir de pantalla completa" : "Pantalla completa"}</span>
                 </button>
+<<<<<<< Updated upstream
                 <button className={`monitor-tool-button monitor-tool-sound ${sonidoActivo ? "is-active" : "is-muted"}`} type="button" onClick={alternarSonido} aria-pressed={sonidoActivo}>
                   <IconoAltavoz />
                   <span>{sonidoActivo ? "Llamado por voz: activado" : "Activar llamados por voz"}</span>
                 </button>
+=======
+>>>>>>> Stashed changes
                 <button className="monitor-tool-button" type="button" onClick={cambiarMonitor}>
                   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8m-4-4v4M8 10h8" /></svg>
                   <span>Cambiar monitor</span>
@@ -858,6 +1032,9 @@ export default function Monitor() {
       </header>
 
       {error && <div className="monitor-error" role="status">{error}</div>}
+      {sonidoBloqueado && (
+        <div className="monitor-sound-notice" role="status">Pulsa OK o haz clic para activar el sonido</div>
+      )}
 
       <section className="monitor-screen-grid" aria-label="Panel de atención">
         <aside className="monitor-video-section" aria-label="Contenido institucional">
@@ -924,7 +1101,11 @@ export default function Monitor() {
             </div>
           ) : (
             <div className="monitor-call-list">
+<<<<<<< Updated upstream
               {llamados.map((llamado) => {
+=======
+              {llamados.slice(0, 10).map((llamado) => {
+>>>>>>> Stashed changes
                 const paciente = obtenerNombrePaciente(llamado.nombre_paciente, llamado.nombres_paciente, llamado.apellido_paterno_paciente);
                 return (
                   <article className="monitor-call-row" key={llamado.id}>

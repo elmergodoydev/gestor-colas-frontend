@@ -406,3 +406,389 @@ body.monitor-active { overflow-x: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .monitor *, .monitor *::before, .monitor *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+<<<<<<< Updated upstream
+=======
+
+
+/* =========================================================
+   Monitor institucional: video + 14 llamados en dos columnas
+   ========================================================= */
+.monitor {
+  gap: clamp(10px, 1.15vh, 16px);
+  padding: clamp(10px, 1vw, 18px);
+  background: linear-gradient(135deg, #f1f7ff 0%, #e6f2ff 52%, #f5f9ff 100%);
+}
+
+.monitor-header {
+  min-height: clamp(112px, 15vh, 154px);
+  background: linear-gradient(105deg, #0756a8 0%, #1473c5 55%, #2586d2 100%);
+  border: 1px solid rgba(255,255,255,.42);
+  border-radius: 18px;
+  box-shadow: 0 7px 20px rgba(21, 91, 158, .14);
+}
+
+.monitor-screen-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  gap: clamp(12px, 1.25vw, 22px);
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.monitor-video-section {
+  min-height: 0;
+  background: #fff;
+  border: 1px solid #c9def4;
+  border-radius: 16px;
+  box-shadow: 0 5px 18px rgba(35, 89, 143, .09);
+}
+
+.monitor-video-playback {
+  background: #f8fbff;
+}
+
+.monitor-video-player {
+  background: #f8fbff;
+  object-fit: contain;
+}
+
+.monitor-video-placeholder {
+  color: #174a80;
+  background: linear-gradient(145deg, #fff 0%, #eaf4ff 100%);
+}
+
+.monitor-video-placeholder h2 { color: #174a80; }
+.monitor-video-placeholder p { color: #607d9c; }
+.monitor-video-placeholder-mark {
+  color: #176fc0;
+  border-color: #9cc7ef;
+  background: #e6f3ff;
+}
+
+.monitor-call-section {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, .9vh, 13px);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.monitor-call-list-heading {
+  min-height: clamp(44px, 6.2vh, 64px);
+  padding: 0 2px;
+}
+
+.monitor-call-list-heading h2 {
+  color: #123c78;
+  font-size: clamp(21px, 1.75vw, 35px);
+  font-weight: 900;
+}
+
+.monitor-live {
+  padding: 7px 12px;
+  color: #087a4a;
+  background: #dcf8e9;
+  border: 1px solid #b7edce;
+}
+
+.monitor-call-list {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  align-content: stretch;
+  gap: clamp(7px, .85vh, 12px) clamp(8px, .85vw, 15px);
+  min-height: 0;
+  overflow: hidden;
+  padding: 2px 3px 4px 2px;
+}
+
+.monitor-call-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(42px, 3.9vw, 68px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(8px, .75vw, 13px);
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(6px, .7vh, 10px) clamp(8px, .75vw, 13px);
+  overflow: hidden;
+  color: #102f69;
+  background: linear-gradient(110deg, #fff 0%, #f5faff 100%);
+  border: 1.5px solid #b9d9f8;
+  border-radius: clamp(11px, .85vw, 16px);
+  box-shadow: 0 3px 9px rgba(40, 102, 165, .08);
+  animation: monitor-card-enter .48s cubic-bezier(.2,.75,.25,1) both;
+}
+
+.monitor-call-row:nth-child(1) { animation-delay: 0ms; }
+.monitor-call-row:nth-child(2) { animation-delay: 35ms; }
+.monitor-call-row:nth-child(3) { animation-delay: 70ms; }
+.monitor-call-row:nth-child(4) { animation-delay: 105ms; }
+.monitor-call-row:nth-child(5) { animation-delay: 140ms; }
+.monitor-call-row:nth-child(6) { animation-delay: 175ms; }
+.monitor-call-row:nth-child(7) { animation-delay: 210ms; }
+.monitor-call-row:nth-child(8) { animation-delay: 245ms; }
+.monitor-call-row:nth-child(9) { animation-delay: 280ms; }
+.monitor-call-row:nth-child(10) { animation-delay: 315ms; }
+.monitor-call-row:nth-child(11) { animation-delay: 350ms; }
+.monitor-call-row:nth-child(12) { animation-delay: 385ms; }
+.monitor-call-row:nth-child(13) { animation-delay: 420ms; }
+.monitor-call-row:nth-child(14) { animation-delay: 455ms; }
+
+.monitor-call-speaker {
+  display: grid;
+  place-items: center;
+  width: clamp(38px, 3.55vw, 61px);
+  height: clamp(38px, 3.55vw, 61px);
+  color: #0868c9;
+  background: #e2f1ff;
+  border-radius: 50%;
+}
+
+.monitor-call-speaker svg {
+  width: clamp(25px, 2.35vw, 40px);
+  height: clamp(25px, 2.35vw, 40px);
+  stroke-width: 2.25;
+}
+
+.monitor-call-details {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(3px, .45vh, 6px);
+  min-width: 0;
+}
+
+.monitor-call-patient {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: #102f68;
+  font-size: clamp(15px, 1.35vw, 27px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -.025em;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-call-consultorio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: clamp(3px, .42vh, 6px) clamp(7px, .65vw, 11px);
+  overflow: hidden;
+  color: #174d89;
+  background: #dceeff;
+  border-radius: 999px;
+  font-size: clamp(11px, .96vw, 19px);
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-call-consultorio-mark {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  color: #176fc0;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.monitor-call-row.is-new {
+  z-index: 1;
+  border-color: #18c9ed;
+  background: linear-gradient(110deg, #e8faff 0%, #f8fdff 100%);
+  animation: monitor-card-enter .48s cubic-bezier(.2,.75,.25,1) both,
+             monitor-new-call-glow 2.25s ease-out .35s 1;
+}
+
+.monitor-call-row.is-new .monitor-call-speaker {
+  color: #fff;
+  background: linear-gradient(145deg, #149fe2, #0872d4);
+  box-shadow: 0 0 0 5px rgba(29, 190, 232, .13);
+  animation: monitor-speaker-pulse 1.05s ease-in-out 2;
+}
+
+.monitor-call-row.is-new .monitor-call-consultorio {
+  background: #d4f3ff;
+}
+
+@keyframes monitor-card-enter {
+  from { opacity: 0; transform: translateY(12px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes monitor-new-call-glow {
+  0% { box-shadow: 0 0 0 0 rgba(0, 194, 235, .0), 0 3px 9px rgba(40,102,165,.08); }
+  18% { box-shadow: 0 0 0 3px rgba(0, 195, 235, .20), 0 0 18px rgba(0, 190, 235, .42); }
+  48% { box-shadow: 0 0 0 2px rgba(0, 195, 235, .14), 0 0 12px rgba(0, 190, 235, .28); }
+  100% { box-shadow: 0 3px 9px rgba(40,102,165,.08); }
+}
+
+@keyframes monitor-speaker-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+}
+
+/* Si el servidor devuelve más de 14 activos, el tablero conserva el tamaño
+   y muestra los 14 primeros; no introduce paginación ni scroll. */
+.monitor-more-calls { display: none; }
+
+@media (min-width: 901px) and (min-height: 620px) {
+  html.monitor-active, body.monitor-active, body.monitor-active #root {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .monitor { width: 100%; height: 100dvh; min-height: 0; overflow: hidden; }
+  .monitor-screen-grid { min-height: 0; }
+}
+
+@media (max-width: 1250px) and (min-width: 901px) {
+  .monitor-screen-grid { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
+  .monitor-call-list { gap: 6px; }
+  .monitor-call-row { grid-template-columns: 38px minmax(0, 1fr); gap: 7px; padding: 5px 7px; }
+  .monitor-call-speaker { width: 36px; height: 36px; }
+  .monitor-call-speaker svg { width: 24px; height: 24px; }
+  .monitor-call-patient { font-size: clamp(13px, 1.35vw, 20px); }
+  .monitor-call-consultorio { font-size: clamp(10px, .95vw, 15px); }
+}
+
+@media (max-width: 900px) {
+  .monitor-screen-grid { grid-template-columns: minmax(0, 1fr); }
+  .monitor-video-section { min-height: clamp(240px, 48vw, 420px); }
+  .monitor-call-section { min-height: 620px; }
+  .monitor-call-list { grid-template-rows: repeat(7, minmax(62px, 1fr)); }
+}
+
+@media (max-height: 720px) and (min-width: 901px) {
+  .monitor-header { min-height: 96px; padding-top: 10px; padding-bottom: 10px; }
+  .monitor-logo { height: 54px; }
+  .monitor-brand-text h1 { font-size: clamp(20px, 2vw, 34px); }
+  .monitor-brand-text p { font-size: clamp(13px, 1vw, 18px); }
+  .monitor-call-list-heading { min-height: 38px; }
+  .monitor-call-list { gap: 5px 8px; }
+  .monitor-call-row { padding-top: 4px; padding-bottom: 4px; }
+  .monitor-call-speaker { width: 34px; height: 34px; }
+  .monitor-call-speaker svg { width: 23px; height: 23px; }
+  .monitor-call-patient { font-size: clamp(13px, 1.15vw, 21px); }
+  .monitor-call-consultorio { font-size: clamp(10px, .85vw, 16px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .monitor-call-row, .monitor-call-row.is-new,
+  .monitor-call-row.is-new .monitor-call-speaker {
+    animation: none !important;
+  }
+}
+
+
+.monitor-call-row.is-recalled {
+  z-index: 2;
+  border-color: #39a9e8;
+  animation: monitor-recall-ring 1.05s ease-in-out 2;
+}
+.monitor-call-row.is-recalled .monitor-call-speaker {
+  color: #fff;
+  background: #287fc8;
+  box-shadow: 0 0 0 5px rgba(39, 145, 218, .16);
+  animation: monitor-speaker-pulse .8s ease-in-out 2;
+}
+@keyframes monitor-recall-ring {
+  0%, 100% { box-shadow: 0 3px 9px rgba(40,102,165,.08); }
+  45% { box-shadow: 0 0 0 3px rgba(48, 166, 231, .22), 0 0 17px rgba(48, 166, 231, .34); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .monitor-call-row.is-recalled,
+  .monitor-call-row.is-recalled .monitor-call-speaker { animation: none !important; }
+}
+
+/* ---- Tarjetas de llamado adaptables (TV, PC y móvil) ---- */
+.monitor .monitor-screen-grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+.monitor .monitor-call-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 1vh .7vw;
+  padding: 8px;
+  overflow: hidden;
+}
+.monitor .monitor-call-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .7vw;
+  padding: .4vh .6vw;
+  animation: monitor-card-enter .48s ease-out both;
+}
+.monitor .monitor-call-row .monitor-call-speaker {
+  width: min(3.6vw, 6.4vh);
+  height: min(3.6vw, 6.4vh);
+  animation: monitor-altavoz 1.3s ease-in-out infinite;
+}
+.monitor .monitor-call-speaker svg { width: 65%; height: 65%; }
+.monitor .monitor-call-details { gap: .3vh; }
+.monitor .monitor-call-patient,
+.monitor .monitor-call-consultorio {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.1;
+}
+.monitor .monitor-call-patient { -webkit-line-clamp: 1; font-size: min(2.1vw, 3.8vh); }
+.monitor .monitor-call-row .monitor-call-consultorio { padding: 0; background: none; border-radius: 0; font-size: min(1.45vw, 2.6vh); }
+.monitor .monitor-call-consultorio-mark { display: none; }
+
+.monitor .monitor-call-row.is-new,
+.monitor .monitor-call-row.is-recalled {
+  border-color: #00aee0;
+  animation: monitor-borde .9s ease-in-out 6;
+}
+
+@keyframes monitor-altavoz {
+  0%, 100% { transform: scale(.9); }
+  50% { transform: scale(1.12); }
+}
+@keyframes monitor-borde {
+  0%, 100% { box-shadow: 0 0 0 1px #00aee0; }
+  50% { box-shadow: 0 0 0 4px #00c8f5, 0 0 18px 6px rgba(0, 190, 240, .65); }
+}
+
+.monitor-sound-notice {
+  position: fixed;
+  left: 16px;
+  bottom: 24px;
+  z-index: 50;
+  padding: 12px 22px;
+  color: #fff;
+  background: #0b4f9c;
+  border-radius: 999px;
+  font-size: 20px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Pantallas angostas (celular o TV vertical): una sola columna. */
+@media (max-width: 700px) {
+  .monitor .monitor-screen-grid { grid-template-columns: minmax(0, 1fr); }
+  .monitor .monitor-call-list { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(68px, auto); }
+  .monitor .monitor-call-row .monitor-call-speaker { width: 40px; height: 40px; }
+  .monitor .monitor-call-patient { font-size: 19px; }
+  .monitor .monitor-call-row .monitor-call-consultorio { font-size: 15px; }
+  .monitor-sound-notice { font-size: 14px; }
+}
+>>>>>>> Stashed changes
